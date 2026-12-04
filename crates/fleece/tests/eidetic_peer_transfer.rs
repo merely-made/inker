@@ -20,7 +20,7 @@ use fleece::eidetic_bridge::{
 use genet_static_dom::StaticDocument;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use transport::{Alpn, P2pandaTransport, Transport, TransportKind};
+use transport::{Alpn, IrohTransport, Transport, TransportKind};
 
 const RAW_PAGE: &str = "<html><head><title>Peer proof</title></head><body><main><h1>Peer proof</h1><p>The shared passage survives transfer and reopen.</p></main></body></html>";
 
@@ -142,10 +142,14 @@ async fn selected_page_survives_authenticated_peer_transfer_and_receiver_reopen(
     .expect("serialize transfer envelope");
 
     let alpn = Alpn::new("mere/document-capture-transfer/v1");
-    let alice = P2pandaTransport::bind_seed_ref(&[0x31; 32], vec![alpn.clone()])
+    let alice = IrohTransport::builder_from_seed_ref(&[0x31; 32])
+        .alpns(vec![alpn.clone()])
+        .bind()
         .await
         .expect("bind alice");
-    let bob = P2pandaTransport::bind_seed_ref(&[0x32; 32], vec![alpn.clone()])
+    let bob = IrohTransport::builder_from_seed_ref(&[0x32; 32])
+        .alpns(vec![alpn.clone()])
+        .bind()
         .await
         .expect("bind bob");
     let alice_id = alice.local_peer_id();
@@ -173,7 +177,7 @@ async fn selected_page_survives_authenticated_peer_transfer_and_receiver_reopen(
     assert_eq!(accepted.peer, Some(alice_id));
     assert!(accepted.is_transport_authenticated());
     assert_eq!(accepted.protocol, alpn);
-    assert_eq!(accepted.ingress.transport, TransportKind::P2panda);
+    assert_eq!(accepted.ingress.transport, TransportKind::Iroh);
     let mut received_wire = Vec::new();
     accepted
         .into_stream()
