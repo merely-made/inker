@@ -258,21 +258,21 @@ fn settings_zoom_and_devtools_pass_through() {
 
 #[test]
 fn capabilities_keep_hosted_document_limits_explicit() {
-    let caps = map_capabilities(ScryingCapabilities {
-        backend: ScryingBackend::Unknown,
-        preferred_mode: ScryingSurfaceMode::NativeChildOverlay,
-        imported_texture: ScryingCapabilityStatus::Unsupported(
+    let unsupported = || {
+        ScryingCapabilityStatus::Unsupported(
             scrying::native_frame::UnsupportedReason::PlatformNotImplemented,
-        ),
-        native_child_overlay: ScryingCapabilityStatus::Supported,
-        cpu_snapshot: ScryingCapabilityStatus::Unsupported(
-            scrying::native_frame::UnsupportedReason::PlatformNotImplemented,
-        ),
-        supported_frames: Vec::new(),
-        reason: "test stub",
-        features: ScryingCapabilities::probe(None).features,
-    })
-    .document;
+        )
+    };
+    // Non-exhaustive since scrying 0.8: start from a probe.
+    let mut scry = ScryingCapabilities::probe(None);
+    scry.backend = ScryingBackend::Unknown;
+    scry.preferred_mode = ScryingSurfaceMode::NativeChildOverlay;
+    scry.imported_texture = unsupported();
+    scry.native_child_overlay = ScryingCapabilityStatus::Supported;
+    scry.cpu_snapshot = unsupported();
+    scry.supported_frames = Vec::new();
+    scry.reason = "test stub";
+    let caps = map_capabilities(scry).document;
     assert!(matches!(
         caps.find_in_page,
         CapabilityStatus::Unsupported { .. }

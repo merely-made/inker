@@ -93,6 +93,8 @@ scroll-protocol = { git = "https://github.com/merely-made/errand.git", branch = 
 spartan-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 stickleback = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 netrender_device = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
+grafting = { git = "https://github.com/merely-made/wgpu-graft.git", branch = "main" }
+grafting-frame = { git = "https://github.com/merely-made/wgpu-graft.git", branch = "main" }
 muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 netrender-vello = { git = "https://github.com/mark-ik/vello", branch = "mark-ik/all-vellos" }
 netrender-vello-encoding = { git = "https://github.com/mark-ik/vello", branch = "mark-ik/all-vellos" }

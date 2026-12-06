@@ -106,20 +106,18 @@ mod tests {
 
     impl WebSurfaceProducer for OverlayStub {
         fn capabilities(&self) -> WebSurfaceCapabilities {
-            WebSurfaceCapabilities {
-                backend: SystemWebviewBackend::Unknown,
-                preferred_mode: WebSurfaceMode::NativeChildOverlay,
-                imported_texture: CapabilityStatus::Unsupported(
-                    UnsupportedReason::PlatformNotImplemented,
-                ),
-                native_child_overlay: CapabilityStatus::Supported,
-                cpu_snapshot: CapabilityStatus::Unsupported(
-                    UnsupportedReason::PlatformNotImplemented,
-                ),
-                supported_frames: vec![NativeFrameKind::Dx12SharedTexture],
-                reason: "test stub",
-                features: WebSurfaceCapabilities::probe(None).features,
-            }
+            // Non-exhaustive since scrying 0.8: start from a probe.
+            let mut caps = WebSurfaceCapabilities::probe(None);
+            caps.backend = SystemWebviewBackend::Unknown;
+            caps.preferred_mode = WebSurfaceMode::NativeChildOverlay;
+            caps.imported_texture =
+                CapabilityStatus::Unsupported(UnsupportedReason::PlatformNotImplemented);
+            caps.native_child_overlay = CapabilityStatus::Supported;
+            caps.cpu_snapshot =
+                CapabilityStatus::Unsupported(UnsupportedReason::PlatformNotImplemented);
+            caps.supported_frames = vec![NativeFrameKind::Dx12SharedTexture];
+            caps.reason = "test stub";
+            caps
         }
         fn acquire_frame(&mut self) -> Result<WebSurfaceFrame, WebSurfaceError> {
             Ok(WebSurfaceFrame::OverlayOnly)

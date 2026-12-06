@@ -48,12 +48,15 @@ use scrying::{
 pub fn map_error(err: WebSurfaceError) -> SurfaceError {
     match err {
         WebSurfaceError::Unsupported(s) => SurfaceError::Unsupported(s.to_string()),
+        e @ WebSurfaceError::UnsupportedTransfer { .. } => SurfaceError::Unsupported(e.to_string()),
         WebSurfaceError::HostMigrationIndeterminate(s) => {
             SurfaceError::HostMigrationIndeterminate(s.to_string())
         },
         WebSurfaceError::NotReady(s) => SurfaceError::FrameAcquisitionFailed(s.to_string()),
         WebSurfaceError::Interop(e) => SurfaceError::FrameAcquisitionFailed(format!("{e}")),
         WebSurfaceError::Platform(s) => SurfaceError::SpawnFailed(s),
+        // WebSurfaceError is non_exhaustive from scrying 0.8.
+        e => SurfaceError::Unsupported(e.to_string()),
     }
 }
 
