@@ -31,7 +31,7 @@
 
 use std::collections::BTreeMap;
 
-use piccolo::{
+use didgeridoo::{
     Callback, CallbackReturn, Closure, Context, Error, Executor, Lua, Stack, StashedExecutor,
     Table, Value,
 };
@@ -107,11 +107,11 @@ impl LuaValueEngine {
         let mut lua = Lua::empty();
         lua.enter(|ctx| {
             ctx.set_max_string_bytes(self.max_string_bytes);
-            piccolo::stdlib::load_base(ctx);
-            piccolo::stdlib::load_math(ctx);
-            piccolo::stdlib::load_string(ctx);
-            piccolo::stdlib::load_table(ctx);
-            piccolo::stdlib::load_utf8(ctx);
+            didgeridoo::stdlib::load_base(ctx);
+            didgeridoo::stdlib::load_math(ctx);
+            didgeridoo::stdlib::load_string(ctx);
+            didgeridoo::stdlib::load_table(ctx);
+            didgeridoo::stdlib::load_utf8(ctx);
             let table = ctx.globals();
             for (name, value) in &self.globals {
                 put(ctx, table, name, to_value(ctx, value, 0)?)?;

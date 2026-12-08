@@ -64,7 +64,7 @@ paint_list_render = { version = ">=0.2.0", git = "https://github.com/merely-made
 parley = { package = "genet-parley", version = ">=0.10.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 # Without its `random` feature: a note's output is repeatable, and no entropy
 # source is needed on wasm32.
-piccolo = { git = "https://github.com/merely-made/didgeridoo", branch = "main", default-features = false }
+didgeridoo = { git = "https://github.com/merely-made/didgeridoo", branch = "main", default-features = false }
 script-engine-api = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

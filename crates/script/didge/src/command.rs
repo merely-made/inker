@@ -23,7 +23,7 @@ use hest::batch::Batch;
 pub use hest::batch::CommandLimits;
 use hest::{Invocation, menu::CommandSet};
 use inker::{BlockEvaluator, EvalOutput};
-use piccolo::{Callback, CallbackReturn, Closure, Error, Executor, Value};
+use didgeridoo::{Callback, CallbackReturn, Closure, Error, Executor, Value};
 pub use script_engine_api::Budget;
 use script_engine_api::ScriptValue;
 
@@ -171,7 +171,7 @@ fn collect_with(
         // finished; that is a script error, not a result.
         ctx.fetch(&executor)
             .take_result::<Value>(ctx)
-            .map_err(piccolo::RuntimeError::new)??;
+            .map_err(didgeridoo::RuntimeError::new)??;
         Ok(())
     })
     .map_err(|e| e.to_string())?;

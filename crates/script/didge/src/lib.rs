@@ -40,8 +40,8 @@
 //! a chunk that returns nothing renders as empty plain text.
 
 use inker::{BlockEvaluator, EvalOutput};
-use piccolo::{Closure, Context, Executor, Lua, Value};
-pub use piccolo::{DriveError, DriveLimits, drive};
+use didgeridoo::{Closure, Context, Executor, Lua, Value};
+pub use didgeridoo::{DriveError, DriveLimits, drive};
 
 mod command;
 mod value;
@@ -125,12 +125,12 @@ pub fn sandbox(max_string_bytes: usize) -> Lua {
     let mut lua = Lua::empty();
     lua.enter(|ctx| {
         ctx.set_max_string_bytes(max_string_bytes);
-        piccolo::stdlib::load_base(ctx);
-        piccolo::stdlib::load_coroutine(ctx);
-        piccolo::stdlib::load_math(ctx);
-        piccolo::stdlib::load_string(ctx);
-        piccolo::stdlib::load_table(ctx);
-        piccolo::stdlib::load_utf8(ctx);
+        didgeridoo::stdlib::load_base(ctx);
+        didgeridoo::stdlib::load_coroutine(ctx);
+        didgeridoo::stdlib::load_math(ctx);
+        didgeridoo::stdlib::load_string(ctx);
+        didgeridoo::stdlib::load_table(ctx);
+        didgeridoo::stdlib::load_utf8(ctx);
     });
     lua
 }
@@ -169,7 +169,7 @@ impl BlockEvaluator for LuaEvaluator {
             let value = ctx.fetch(&executor).take_result::<Value>(ctx);
             // A main chunk that yields leaves the executor suspended, not
             // finished; that is a script error, not a result.
-            let value = value.map_err(piccolo::RuntimeError::new)??;
+            let value = value.map_err(didgeridoo::RuntimeError::new)??;
             Ok(to_output(ctx, value))
         })
         .map_err(|e| e.to_string())

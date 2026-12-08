@@ -16,7 +16,7 @@ path = "src/lib.rs"
 inker = { workspace = true }
 # didgeridoo, the piccolo fork (MIT). Its executors step against a `Fuel`
 # value, so the runaway cap is the VM's own.
-piccolo = { workspace = true }
+didgeridoo = { workspace = true }
 # The value-level script contract (ValueEngine, ScriptValue, Budget).
 script-engine-api = { workspace = true }
 # Explicit command-producing scripts share declarations and opaque invocation
