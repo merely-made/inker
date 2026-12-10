@@ -1,0 +1,21 @@
+[package]
+rust-version = "1.97.1"
+name = "script-rustpython"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = true
+description = "Python on RustPython for knot rules: a ValueEngine over mark-ik/RustPython, the patch fork that adds instruction fuel and a heap ceiling."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# The value-level script contract (ValueEngine, ScriptValue, Budget).
+script-engine-api = { workspace = true }
+# mark-ik/RustPython (MIT): upstream plus the `fuel` and `heap-cap` features.
+rustpython-vm = { workspace = true }
+
+[lints]
+workspace = true
