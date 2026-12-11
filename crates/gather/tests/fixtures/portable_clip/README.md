@@ -45,8 +45,8 @@ All fixtures are authored for this repository under MPL-2.0.
 Run the native checks from Mere:
 
 ```powershell
-cargo test -p mere-fleece --features portable-clip --lib --test portable_clip --offline --target-dir C:/t/cargo-targets/mere
-cargo check -p mere-fleece --features portable-clip --target wasm32-unknown-unknown --lib --offline --target-dir C:/t/cargo-targets/mere
+cargo test -p mere-gather --features portable-clip --lib --test portable_clip --offline --target-dir C:/t/cargo-targets/mere
+cargo check -p mere-gather --features portable-clip --target wasm32-unknown-unknown --lib --offline --target-dir C:/t/cargo-targets/mere
 ```
 
 The native command passes 7 traversal and 6 transfer/schema tests. The second

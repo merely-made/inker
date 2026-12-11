@@ -483,7 +483,7 @@ fn article_lowering_preserves_table_header_and_figure_caption() {
              <table><tr><th>Name</th><th>Value</th></tr><tr><td>A</td><td>B</td></tr></table>\
              <figure><img src='/plot.png' alt='plot'><figcaption>Measured values</figcaption></figure></main>",
     );
-    let article = fleece::extract_article(&dom).expect("article");
+    let article = gather::extract_article(&dom).expect("article");
     let document = lower_article("https://example.test/report", &article);
     assert!(matches!(
         document.blocks.iter().find(|block| matches!(block, Block::Table { .. })),

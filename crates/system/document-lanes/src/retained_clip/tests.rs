@@ -74,8 +74,8 @@ fn limits() -> ClipLimits {
         max_record_bytes: 128 * 1024,
     }
 }
-fn context() -> fleece::portable_clip::CaptureContext {
-    fleece::portable_clip::CaptureContext {
+fn context() -> gather::portable_clip::CaptureContext {
+    gather::portable_clip::CaptureContext {
         source: eidetic::clip_profile::ClipSourceV1 {
             owner: Some("shared-content-test".into()),
             entity: "selected".into(),
@@ -92,10 +92,10 @@ fn shared_text_clip_has_original_evidence_and_a_real_pelt_session() {
     pollster::block_on(async {
         let mut store = eidetic::MemoryBackend::new();
         let selected = serde_json::from_str(include_str!(
-            "../../../../fleece/tests/fixtures/portable_clip/knot.json"
+            "../../../../gather/tests/fixtures/portable_clip/knot.json"
         ))
         .unwrap();
-        let id = fleece::portable_clip::retain_knot_export(
+        let id = gather::portable_clip::retain_knot_export(
             &mut store,
             None,
             &selected,
@@ -128,11 +128,11 @@ fn shared_voice_clip_keeps_exact_decoder_bytes_and_typed_controls() {
     pollster::block_on(async {
         let mut store = eidetic::MemoryBackend::new();
         let selected = serde_json::from_str(include_str!(
-            "../../../../fleece/tests/fixtures/portable_clip/redshank.json"
+            "../../../../gather/tests/fixtures/portable_clip/redshank.json"
         ))
         .unwrap();
-        let voice = include_bytes!("../../../../fleece/tests/fixtures/portable_clip/voice.wav");
-        let id = fleece::portable_clip::retain_redshank_export(
+        let voice = include_bytes!("../../../../gather/tests/fixtures/portable_clip/voice.wav");
+        let id = gather::portable_clip::retain_redshank_export(
             &mut store,
             None,
             &selected,
@@ -145,7 +145,7 @@ fn shared_voice_clip_keeps_exact_decoder_bytes_and_typed_controls() {
         let view = read_store(&mut store, None, id, limits()).await.unwrap();
         assert!(matches!(&view.body, ClipBody::Voice(bytes) if bytes == voice));
         let exported = export_body(&mut store, None, id, limits()).await.unwrap();
-        let package: fleece::portable_clip::ClipPackageV1 =
+        let package: gather::portable_clip::ClipPackageV1 =
             serde_json::from_slice(&exported.bytes).unwrap();
         assert_eq!(package.clip, view.clip);
         assert_eq!(package.payloads.len(), 1);
@@ -171,10 +171,10 @@ fn selected_export_roundtrips_exact_body_and_source_without_private_backing() {
     pollster::block_on(async {
         let mut sender = eidetic::MemoryBackend::new();
         let selected = serde_json::from_str(include_str!(
-            "../../../../fleece/tests/fixtures/portable_clip/knot.json"
+            "../../../../gather/tests/fixtures/portable_clip/knot.json"
         ))
         .unwrap();
-        let id = fleece::portable_clip::retain_knot_export(
+        let id = gather::portable_clip::retain_knot_export(
             &mut sender,
             None,
             &selected,
@@ -190,7 +190,7 @@ fn selected_export_roundtrips_exact_body_and_source_without_private_backing() {
             output.filename,
             format!("selected-clip-{}.mereclip", id.0.to_hex())
         );
-        let package: fleece::portable_clip::ClipPackageV1 =
+        let package: gather::portable_clip::ClipPackageV1 =
             serde_json::from_slice(&output.bytes).unwrap();
         assert_eq!(package.clip, original.clip);
         assert_eq!(package.payloads.len(), 1);
@@ -199,7 +199,7 @@ fn selected_export_roundtrips_exact_body_and_source_without_private_backing() {
         assert!(!wire.contains("private_backing"));
         assert!(!wire.contains("provenance"));
         let mut receiver = eidetic::MemoryBackend::new();
-        let received = fleece::portable_clip::import_clip_package(
+        let received = gather::portable_clip::import_clip_package(
             &mut receiver,
             None,
             &package,
@@ -258,10 +258,10 @@ fn export_without_a_custody_adapter_refuses_a_sealed_clip() {
     pollster::block_on(async {
         let mut store = eidetic::MemoryBackend::new();
         let selected = serde_json::from_str(include_str!(
-            "../../../../fleece/tests/fixtures/portable_clip/knot.json"
+            "../../../../gather/tests/fixtures/portable_clip/knot.json"
         ))
         .unwrap();
-        let id = fleece::portable_clip::retain_knot_export(
+        let id = gather::portable_clip::retain_knot_export(
             &mut store,
             Some(&SealedFixture),
             &selected,

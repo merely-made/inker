@@ -1,6 +1,6 @@
-# Fleece
+# Gather
 
-Fleece gathers supplied content through clipping, bounded traversal and capture.
+Gather (`mere-gather`, formerly `mere-fleece`) gathers supplied content through clipping, bounded traversal and capture.
 The default library reexports Genet's lightweight extractor and provides a pure
 traversal runtime. Document/engine providers supply content and relationships;
 selectors rank admitted candidates against a user's goal or query. Source IDs,

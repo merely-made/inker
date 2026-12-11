@@ -4,11 +4,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Fleece gathers content through bounded traversal, clipping and capture.
-//! The Genet extractor remains the lightweight document-analysis core. Source,
+//! Gather collects content through bounded traversal, clipping and capture.
+//! Genet's Fleece extractor remains the lightweight document-analysis core. Source,
 //! transport, engine and durable-record integrations are explicit features.
 
 pub use fleece_extract::*;
+
+#[cfg(any(feature = "article", feature = "page-links"))]
+mod html_doc;
 
 #[cfg(feature = "article")]
 mod article;

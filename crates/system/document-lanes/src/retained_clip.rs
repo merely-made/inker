@@ -6,7 +6,7 @@
 
 //! Shared retained-clip presentation. The caller admits bytes and owns playback.
 use eidetic::{Hash, ManifestId, clip_profile::PortableClipV1};
-pub use fleece::portable_clip::ClipLimits;
+pub use gather::portable_clip::ClipLimits;
 use inker::{Block, EngineDocument, InlineSpan};
 #[cfg(not(target_arch = "wasm32"))]
 use std::{
@@ -95,7 +95,7 @@ pub async fn export_body(
         .and_then(|n| n.checked_add(policy.max_record_bytes as u64))
         .ok_or("Clip wire budget overflow")?;
     let package =
-        fleece::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
+        gather::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
             .await
             .map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec(&package).map_err(|e| e.to_string())?;
@@ -115,7 +115,7 @@ pub async fn read_store(
     policy: ClipLimits,
 ) -> eidetic::Result<ClipView> {
     let package =
-        fleece::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
+        gather::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
             .await?;
     if package.clip.parts.len() != 1 {
         return Err(eidetic::Error::new(
@@ -130,12 +130,9 @@ pub async fn read_store(
         .ok_or_else(|| eidetic::Error::new("Retained clip body is missing"))?
         .bytes;
     let body = match part.media_type.as_str() {
-        "text/plain" | "text/plain;charset=utf-8" | "text/plain; charset=utf-8" => {
-            ClipBody::Text(
-                String::from_utf8(bytes)
-                    .map_err(|_| eidetic::Error::new("Clip text is not UTF-8"))?,
-            )
-        },
+        "text/plain" | "text/plain;charset=utf-8" | "text/plain; charset=utf-8" => ClipBody::Text(
+            String::from_utf8(bytes).map_err(|_| eidetic::Error::new("Clip text is not UTF-8"))?,
+        ),
         "audio/wav" | "audio/x-wav"
             if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE") =>
         {

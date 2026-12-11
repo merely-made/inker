@@ -14,7 +14,7 @@ path = "src/lib.rs"
 
 [features]
 default = []
-retained-clips = ["dep:eidetic", "dep:serde_json", "dep:tempfile", "fleece/portable-clip"]
+retained-clips = ["dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
 # Remote http(s) loading for RemoteFetcher via the netfetcher engine.
 netfetch = ["dep:netfetcher", "dep:tokio", "dep:bytes"]
 # The smolweb engine-native lane: errand transport and Nematic EngineDocument
@@ -31,7 +31,7 @@ inker = { workspace = true }
 genet-host-api = { workspace = true }
 # Formerly relative paths into genet's components; now the workspace git pins.
 genet-static-dom = { workspace = true }
-fleece = { workspace = true }
+gather = { workspace = true }
 netrender = { workspace = true }
 document-canvas = { workspace = true, features = ["netrender"] }
 # The smolweb palette derivation, from Graphshell's contract root (engine split D19).

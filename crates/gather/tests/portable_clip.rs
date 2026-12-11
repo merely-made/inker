@@ -10,7 +10,7 @@ use eidetic::clip_profile::{ClipSourceV1, ClipTagV1, PortableClipV1, RetainedCli
 use eidetic::{
     Hash, ManifestId, MemoryBackend, NoFetcher, ProvenanceRecord, Store, Timestamp, TrustEnvelope,
 };
-use fleece::portable_clip::*;
+use gather::portable_clip::*;
 use serde_json::{Value, json};
 
 fn limits() -> ClipLimits {

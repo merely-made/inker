@@ -13,7 +13,7 @@ use eidetic::{
     BlobManifest, Hash, ManifestId, ModerationState, NoFetcher, PrivacyClass, ProvenanceOrigin,
     ProvenanceRecord, Store, Timestamp, TrustEnvelope, TrustLevel, TypedPayload,
 };
-use fleece::eidetic_bridge::{
+use gather::eidetic_bridge::{
     CaptureDomMode, CaptureIdentity, FLEECE_ANNOTATION_SCHEMA_REF, FleeceAnnotationRecord,
     bootstrap_fleece_annotation_schema, load_fleece_annotation,
 };
@@ -55,14 +55,14 @@ fn record_for(raw_manifest: ManifestId) -> FleeceAnnotationRecord {
         RAW_PAGE.as_bytes().to_vec(),
     )
     .with_content_type("text/html; charset=utf-8");
-    let document = fleece::extract_document(&StaticDocument::parse(RAW_PAGE));
+    let document = gather::extract_document(&StaticDocument::parse(RAW_PAGE));
     let exact = "shared passage";
     let byte_start = document.page.text.find(exact).expect("fixture passage");
     let start = document.page.text[..byte_start].chars().count() as u64;
     let end = start + exact.chars().count() as u64;
-    let anchor = fleece::anchor_for_range(
+    let anchor = gather::anchor_for_range(
         &document.page.text,
-        fleece::TextPositionSelector { start, end },
+        gather::TextPositionSelector { start, end },
         document.contract.quote_context,
     )
     .expect("fixture anchor");

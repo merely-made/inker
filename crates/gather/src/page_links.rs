@@ -12,16 +12,11 @@
 /// order, for an HTML or XHTML `content_type`; empty for any other type or an
 /// unparsable address. Fragment-only links to the page itself are dropped.
 pub fn html_links(page_url: &str, content_type: Option<&str>, body: &str) -> Vec<String> {
-    let Some(xml) = html_syntax(content_type) else {
+    let Some(document) = crate::html_doc::parse_declared_html(content_type, body) else {
         return Vec::new();
     };
     let Ok(base) = url::Url::parse(page_url) else {
         return Vec::new();
-    };
-    let document = if xml {
-        genet_static_dom::StaticDocument::parse_xml(body)
-    } else {
-        genet_static_dom::StaticDocument::parse(body)
     };
     let mut seen = std::collections::HashSet::new();
     crate::extract_links(&document)
@@ -37,18 +32,6 @@ pub fn html_links(page_url: &str, content_type: Option<&str>, body: &str) -> Vec
         .map(|url| url.to_string())
         .filter(|url| seen.insert(url.clone()))
         .collect()
-}
-
-/// `Some(true)` for XHTML, `Some(false)` for HTML, `None` otherwise.
-pub(crate) fn html_syntax(content_type: Option<&str>) -> Option<bool> {
-    let media_type = content_type?.split(';').next()?.trim();
-    if media_type.eq_ignore_ascii_case("text/html") {
-        Some(false)
-    } else if media_type.eq_ignore_ascii_case("application/xhtml+xml") {
-        Some(true)
-    } else {
-        None
-    }
 }
 
 #[cfg(test)]

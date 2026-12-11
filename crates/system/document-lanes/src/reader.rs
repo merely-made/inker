@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use fleece::{Article, ExtractionLineage, Inline, RootSelector};
+use gather::{Article, ExtractionLineage, Inline, RootSelector};
 use inker::{
     Block, ContentLineage, ContentReport, DocumentA11yAction, DocumentA11yBounds, DocumentA11yNode,
     DocumentA11yNodeId, DocumentA11yProjection, DocumentA11yRole, DocumentA11yState,
@@ -94,9 +94,9 @@ pub enum StaticArticleOutcome {
 /// article and the source actually carries script.
 pub fn extract_static_article(source: &str) -> StaticArticleOutcome {
     let dom = genet_static_dom::StaticDocument::parse(source);
-    if let Some(article) = fleece::extract_article(&dom) {
+    if let Some(article) = gather::extract_article(&dom) {
         StaticArticleOutcome::Article(Box::new(article))
-    } else if fleece::carries_script(&dom) {
+    } else if gather::carries_script(&dom) {
         StaticArticleOutcome::NeedsScriptedDom
     } else {
         StaticArticleOutcome::NotReadable
@@ -142,16 +142,16 @@ pub fn lower_article(address: &str, article: &Article) -> EngineDocument {
 /// Reader rendering is intentionally anchor-blind: Fleece selector evidence remains
 /// available to annotation consumers, while this boundary preserves its portable
 /// document content.
-fn lower_block(address: &str, block: &fleece::AnchoredBlock, out: &mut Vec<Block>) {
+fn lower_block(address: &str, block: &gather::AnchoredBlock, out: &mut Vec<Block>) {
     match &block.block {
-        fleece::Block::Heading { level, runs } => out.push(Block::Heading {
+        gather::Block::Heading { level, runs } => out.push(Block::Heading {
             level: *level,
             spans: lower_inline(address, runs),
         }),
-        fleece::Block::Paragraph { runs } => out.push(Block::Paragraph {
+        gather::Block::Paragraph { runs } => out.push(Block::Paragraph {
             spans: lower_inline(address, runs),
         }),
-        fleece::Block::List { ordered, items } => out.push(Block::List {
+        gather::Block::List { ordered, items } => out.push(Block::List {
             ordered: *ordered,
             items: items
                 .iter()
@@ -164,18 +164,18 @@ fn lower_block(address: &str, block: &fleece::AnchoredBlock, out: &mut Vec<Block
                 })
                 .collect(),
         }),
-        fleece::Block::Quote { blocks } => {
+        gather::Block::Quote { blocks } => {
             let mut lowered = Vec::new();
             for block in blocks {
                 lower_block(address, block, &mut lowered);
             }
             out.push(Block::Quote { blocks: lowered });
         },
-        fleece::Block::Code { language, text } => out.push(Block::CodeBlock {
+        gather::Block::Code { language, text } => out.push(Block::CodeBlock {
             language: language.clone(),
             text: text.clone(),
         }),
-        fleece::Block::Table { table } => {
+        gather::Block::Table { table } => {
             let rows = &table.rows;
             let header_index = rows.iter().position(|row| row.header);
             let header = header_index
@@ -204,7 +204,7 @@ fn lower_block(address: &str, block: &fleece::AnchoredBlock, out: &mut Vec<Block
                 rows,
             });
         },
-        fleece::Block::Figure { src, alt, caption } => {
+        gather::Block::Figure { src, alt, caption } => {
             out.push(Block::Image {
                 url: resolve_reader_href(address, src),
                 alt: alt.clone(),
@@ -215,7 +215,7 @@ fn lower_block(address: &str, block: &fleece::AnchoredBlock, out: &mut Vec<Block
                 });
             }
         },
-        fleece::Block::Rule => out.push(Block::Rule),
+        gather::Block::Rule => out.push(Block::Rule),
     }
 }
 
