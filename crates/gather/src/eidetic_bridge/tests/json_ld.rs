@@ -170,11 +170,11 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
     let oa = "http://www.w3.org/ns/oa#";
     let rdf_type = named_node("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
     let default_graph = GraphName::DefaultGraph;
-    let position_selector: TextPositionSelector =
+    let position_selector: w3c::TextPositionSelector =
         serde_json::from_value(record.target.selector[0].clone()).expect("position selector");
-    let quote_selector: TextQuoteSelector =
+    let quote_selector: w3c::TextQuoteSelector =
         serde_json::from_value(record.target.selector[1].clone()).expect("quote selector");
-    let fragment_selector: FragmentSelector =
+    let fragment_selector: w3c::FragmentSelector =
         serde_json::from_value(record.target.selector[2].clone()).expect("fragment selector");
     let expected: Dataset = vec![
         Quad::new(

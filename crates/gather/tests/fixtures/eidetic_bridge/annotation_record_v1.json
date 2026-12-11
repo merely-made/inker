@@ -1,0 +1,147 @@
+{
+  "extraction": {
+    "capture": {
+      "canonical_source": "https://example.test/story",
+      "capture_hash": "blake3:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d",
+      "evidence": {
+        "version": 1,
+        "final_source": "https://example.test/story",
+        "capture_hash": "blake3:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d",
+        "captured_at": 1700000000000,
+        "response_content_type": "text/html; charset=utf-8",
+        "dom_mode": "source",
+        "raw_manifest": "blake3:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d",
+        "replay_manifest": "blake3:cda990950c98055e1c9cc6d2767640247ba37befd6a818e894dc014d42f5e6e7"
+      },
+      "evidence_hash": "blake3:ea1cea56d2054232eeeac8a86460a02f3da1d0eee02347b19af487b99af50d29"
+    },
+    "canonical_text_hash": "blake3:a224ba62069053821b0853d88fb5b89fba0392a7eae97a2b299850765fca3012",
+    "canonical_text_record": {
+      "schema_id": "https://merely.dev/ns/fleece/extraction-record/v1",
+      "fleece_version": "0.5.0",
+      "normalization": "FleeceDomTextV1",
+      "reader_profile": "FleeceReaderV1",
+      "quote_context": 32,
+      "canonical_text_iri": "urn:sha256:05027acd83cd464faa6cb164c2f9596cbe2ed5418cc410bf983e2b07108af7c9",
+      "media_type": "text/plain; charset=utf-8",
+      "canonical_text": "Bridge proof The durable passage is preserved with selectors.",
+      "language_direction_spans": [
+        {
+          "start": 0,
+          "end": 12,
+          "language": {
+            "declared": null,
+            "declaration_is_valid": null,
+            "effective": null
+          },
+          "direction": {
+            "declared": null,
+            "declaration_is_valid": null,
+            "effective": "ltr"
+          }
+        },
+        {
+          "start": 13,
+          "end": 61,
+          "language": {
+            "declared": null,
+            "declaration_is_valid": null,
+            "effective": null
+          },
+          "direction": {
+            "declared": null,
+            "declaration_is_valid": null,
+            "effective": "ltr"
+          }
+        }
+      ],
+      "anchors": [
+        {
+          "start": 0,
+          "end": 12,
+          "exact": "Bridge proof",
+          "prefix": "",
+          "suffix": " The durable passage is preserve"
+        },
+        {
+          "start": 13,
+          "end": 61,
+          "exact": "The durable passage is preserved with selectors.",
+          "prefix": "Bridge proof ",
+          "suffix": ""
+        }
+      ]
+    }
+  },
+  "target": {
+    "type": "SpecificResource",
+    "source": {
+      "id": "urn:sha256:05027acd83cd464faa6cb164c2f9596cbe2ed5418cc410bf983e2b07108af7c9",
+      "format": "text/plain; charset=utf-8"
+    },
+    "scope": "https://example.test/story",
+    "selector": [
+      {
+        "end": 32,
+        "start": 17,
+        "type": "TextPositionSelector"
+      },
+      {
+        "exact": "durable passage",
+        "prefix": "Bridge proof The ",
+        "suffix": " is preserved with selectors.",
+        "type": "TextQuoteSelector"
+      },
+      {
+        "conformsTo": "https://www.rfc-editor.org/rfc/rfc5147",
+        "type": "FragmentSelector",
+        "value": "char=17,32"
+      }
+    ],
+    "captureHash": "blake3:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d",
+    "captureEvidenceHash": "blake3:ea1cea56d2054232eeeac8a86460a02f3da1d0eee02347b19af487b99af50d29",
+    "canonicalTextHash": "blake3:a224ba62069053821b0853d88fb5b89fba0392a7eae97a2b299850765fca3012"
+  },
+  "annotation": {
+    "@context": [
+      "http://www.w3.org/ns/anno.jsonld",
+      {
+        "canonicalTextHash": "eidetic:canonicalTextHash",
+        "captureEvidenceHash": "eidetic:captureEvidenceHash",
+        "captureHash": "eidetic:captureHash",
+        "eidetic": "https://merely-made.org/ns/eidetic#"
+      }
+    ],
+    "id": "urn:eidetic:annotation:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d:17-32",
+    "type": "Annotation",
+    "target": {
+      "type": "SpecificResource",
+      "source": {
+        "id": "urn:sha256:05027acd83cd464faa6cb164c2f9596cbe2ed5418cc410bf983e2b07108af7c9",
+        "format": "text/plain; charset=utf-8"
+      },
+      "scope": "https://example.test/story",
+      "selector": [
+        {
+          "end": 32,
+          "start": 17,
+          "type": "TextPositionSelector"
+        },
+        {
+          "exact": "durable passage",
+          "prefix": "Bridge proof The ",
+          "suffix": " is preserved with selectors.",
+          "type": "TextQuoteSelector"
+        },
+        {
+          "conformsTo": "https://www.rfc-editor.org/rfc/rfc5147",
+          "type": "FragmentSelector",
+          "value": "char=17,32"
+        }
+      ],
+      "captureHash": "blake3:f3d049fe11a41d01a17fd995bf02da48c6a3af586de75c0cf2edceb6be37543d",
+      "captureEvidenceHash": "blake3:ea1cea56d2054232eeeac8a86460a02f3da1d0eee02347b19af487b99af50d29",
+      "canonicalTextHash": "blake3:a224ba62069053821b0853d88fb5b89fba0392a7eae97a2b299850765fca3012"
+    }
+  }
+}

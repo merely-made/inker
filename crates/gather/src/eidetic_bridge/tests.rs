@@ -3,6 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 use super::*;
+
+const RFC_5147: &str = crate::RFC5147_CONFORMS_TO;
 use genet_static_dom::StaticDocument;
 use muniment::FjallStore;
 use oxjsonld::{JsonLdParser, JsonLdRemoteDocument};
@@ -481,3 +483,33 @@ fn changed_text_or_selector_is_rejected_before_reopen_accepts_it() {
 
 #[path = "tests/json_ld.rs"]
 mod json_ld;
+
+/// Selector JSON exactly as this bridge wrote it before the W3C projection
+/// moved into Fleece's `wire` feature.
+const SELECTORS_V1: &str = include_str!("../../tests/fixtures/eidetic_bridge/selectors_v1.json");
+/// A whole record as stored before that move.
+const RECORD_V1: &str =
+    include_str!("../../tests/fixtures/eidetic_bridge/annotation_record_v1.json");
+
+#[test]
+fn selector_json_is_byte_identical_to_the_stored_form() {
+    let written = serde_json::to_string(&fixture().target.selector).expect("selector JSON");
+    assert_eq!(written, SELECTORS_V1.trim_end());
+}
+
+#[test]
+fn records_stored_before_the_move_still_load_and_validate() {
+    let stored: FleeceAnnotationRecord =
+        serde_json::from_str(RECORD_V1).expect("decode stored record");
+    stored
+        .validate_integrity()
+        .expect("stored record stays valid");
+    assert_eq!(
+        serde_json::to_value(&stored).expect("re-encode"),
+        serde_json::from_str::<serde_json::Value>(RECORD_V1).expect("stored JSON"),
+    );
+    // The record carries the producing Fleece version, which moves; its
+    // target and selectors must not.
+    assert_eq!(stored.target, fixture().target);
+    assert_eq!(stored.annotation, fixture().annotation);
+}

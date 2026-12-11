@@ -12,15 +12,13 @@
 //! product action with its own authority and privacy decision.
 
 use crate::{
-    CanonicalTextRecordV1, CanonicalTextSelectorProjection, ExtractedDocument, TextAnchor,
+    CanonicalTextRecordV1, CanonicalTextSelectorProjection, ExtractedDocument, TextAnchor, w3c,
 };
 use eidetic::{
     BlobManifest, BlobSource, Hash, ManifestId, ModerationState, PrivacyClass, ProvenanceOrigin,
     ProvenanceRecord, Result, SchemaRef, Timestamp, TrustEnvelope, TrustLevel, TypedPayload,
 };
 use serde::{Deserialize, Serialize};
-
-const RFC_5147: &str = crate::RFC5147_CONFORMS_TO;
 
 /// Stable schema identifier carried by a Moot `Shared` contribution that
 /// points at a [`FleeceAnnotationRecord`].
@@ -215,35 +213,6 @@ fn validate_canonical_source(source: &str) -> Result<()> {
     })
 }
 
-/// W3C Web Annotation's `TextPositionSelector` projection.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TextPositionSelector {
-    #[serde(rename = "type")]
-    pub selector_type: String,
-    pub start: u64,
-    pub end: u64,
-}
-
-/// W3C Web Annotation's RFC 5147 character-range selector.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FragmentSelector {
-    #[serde(rename = "type")]
-    pub selector_type: String,
-    pub value: String,
-    #[serde(rename = "conformsTo")]
-    pub conforms_to: String,
-}
-
-/// W3C Web Annotation's `TextQuoteSelector` projection.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TextQuoteSelector {
-    #[serde(rename = "type")]
-    pub selector_type: String,
-    pub exact: String,
-    pub prefix: String,
-    pub suffix: String,
-}
-
 /// A W3C `SpecificResource` target with Fleece's sibling selectors.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebAnnotationTarget {
@@ -294,22 +263,9 @@ impl WebAnnotationTarget {
                 "Fleece selector projection names a different canonical-text resource",
             ));
         }
-        let fragment = FragmentSelector {
-            selector_type: "FragmentSelector".to_owned(),
-            value: projection.fragment.value(),
-            conforms_to: RFC_5147.to_owned(),
-        };
-        let position = TextPositionSelector {
-            selector_type: "TextPositionSelector".to_owned(),
-            start: projection.position.start,
-            end: projection.position.end,
-        };
-        let quote = TextQuoteSelector {
-            selector_type: "TextQuoteSelector".to_owned(),
-            exact: projection.quote.exact,
-            prefix: projection.quote.prefix,
-            suffix: projection.quote.suffix,
-        };
+        let position = w3c::TextPositionSelector::from(projection.position);
+        let quote = w3c::TextQuoteSelector::from(projection.quote);
+        let fragment = w3c::FragmentSelector::from(projection.fragment);
         Ok(Self {
             target_type: "SpecificResource".to_owned(),
             source: ExternalWebResource {
@@ -489,46 +445,21 @@ fn anchor_from_target(target: &WebAnnotationTarget) -> Result<TextAnchor> {
             "annotation target must retain fragment, position, and quote selectors",
         ));
     }
-    let position: TextPositionSelector = serde_json::from_value(target.selector[0].clone())
+    let position: w3c::TextPositionSelector = serde_json::from_value(target.selector[0].clone())
         .map_err(|error| eidetic::Error::new(format!("position selector decode: {error}")))?;
-    let quote: TextQuoteSelector = serde_json::from_value(target.selector[1].clone())
+    let quote: w3c::TextQuoteSelector = serde_json::from_value(target.selector[1].clone())
         .map_err(|error| eidetic::Error::new(format!("quote selector decode: {error}")))?;
-    let fragment: FragmentSelector = serde_json::from_value(target.selector[2].clone())
+    let fragment: w3c::FragmentSelector = serde_json::from_value(target.selector[2].clone())
         .map_err(|error| eidetic::Error::new(format!("fragment selector decode: {error}")))?;
-    if fragment.selector_type != "FragmentSelector"
-        || fragment.conforms_to != RFC_5147
-        || position.selector_type != "TextPositionSelector"
-        || quote.selector_type != "TextQuoteSelector"
-    {
-        return Err(eidetic::Error::new(
-            "annotation target has unsupported selector types",
-        ));
-    }
-    let fragment = crate::FragmentSelector::parse(&fragment.value)
-        .ok_or_else(|| eidetic::Error::new("fragment selector must use an RFC 5147 char range"))?;
-    if fragment.start != position.start || fragment.end != position.end {
-        return Err(eidetic::Error::new(
-            "fragment and text-position selectors disagree",
-        ));
-    }
-    Ok(TextAnchor {
-        position: crate::TextPositionSelector {
-            start: position.start,
-            end: position.end,
-        },
-        quote: crate::TextQuoteSelector {
-            exact: quote.exact,
-            prefix: quote.prefix,
-            suffix: quote.suffix,
-        },
-    })
+    w3c::anchor_from_selectors(position, quote, fragment)
+        .map_err(|error| eidetic::Error::new(format!("annotation target selectors: {error}")))
 }
 
 fn target_position(target: &WebAnnotationTarget) -> (u64, u64) {
     target
         .selector
         .first()
-        .and_then(|value| serde_json::from_value::<TextPositionSelector>(value.clone()).ok())
+        .and_then(|value| serde_json::from_value::<w3c::TextPositionSelector>(value.clone()).ok())
         .map(|position| (position.start, position.end))
         .unwrap_or((0, 0))
 }
