@@ -32,6 +32,7 @@ pub struct ScryingProducer {
     fence_handle: Option<u64>,
     empty_polls: u32,
     stall_threshold: u32,
+    hidden: bool,
 }
 
 impl ScryingProducer {
@@ -41,6 +42,7 @@ impl ScryingProducer {
             fence_handle,
             empty_polls: 0,
             stall_threshold: INITIAL_EMPTY_POLL_STALL_THRESHOLD,
+            hidden: false,
         }
     }
 }
@@ -56,7 +58,22 @@ impl SurfaceProducer for ScryingProducer {
         self.inner.set_offset(x as f32, y as f32).map_err(map_error)
     }
 
+    fn set_visible(&mut self, visible: bool) -> Result<(), SurfaceError> {
+        self.inner.set_visible(visible).map_err(map_error)?;
+        self.hidden = !visible;
+        if self.hidden {
+            self.empty_polls = 0;
+            self.stall_threshold = INITIAL_EMPTY_POLL_STALL_THRESHOLD;
+        }
+        Ok(())
+    }
+
     fn acquire_frame(&mut self) -> Result<Option<SurfaceFrame>, SurfaceError> {
+        // Suppression is intentional while hidden. Do not turn it into a
+        // bogus stall and restart a capture that was just suspended.
+        if self.hidden {
+            return Ok(None);
+        }
         match self.inner.try_acquire_frame().map_err(map_error)? {
             Some(frame) => {
                 self.empty_polls = 0;

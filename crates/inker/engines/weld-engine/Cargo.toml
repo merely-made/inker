@@ -16,7 +16,7 @@ publish = false
 
 [features]
 default = []
-welding-0-15 = ["dep:welding-0-15"]
+welding-0-15 = ["dep:welding-0-15", "welding-0-15/cpu-paint-fallback"]
 
 [lib]
 path = "src/lib.rs"
@@ -30,6 +30,10 @@ dpi.workspace = true
 # Welding remains opt-in: ordinary Mere resolution stays free of CEF. The
 # adapter feature names one reviewed 0.15 contract exactly; concrete runtime,
 # profile, producer construction, and import-cache policy remain with the host.
+
+[dev-dependencies]
+# Exercise the full owned popup path without starting CEF or a display.
+wgpu = { workspace = true, features = ["noop"] }
 
 [lints]
 workspace = true

@@ -30,6 +30,14 @@ pub struct BrowserSurface {
 fn backend(e: impl std::fmt::Display) -> Error {
     Error::Backend(e.to_string())
 }
+// Older producers still get Cue's own visibility and physical viewport
+// handling. A real supplier failure is different from an absent native hook.
+fn native_hint(result: std::result::Result<(), crate::SurfaceError>) -> Result<()> {
+    match result {
+        Ok(()) | Err(crate::SurfaceError::Unsupported(_)) => Ok(()),
+        Err(error) => Err(backend(error)),
+    }
+}
 fn support(s: crate::WebFeatureStatus) -> Support {
     match s {
         crate::WebFeatureStatus::Supported => Support::Supported,
@@ -55,6 +63,7 @@ impl BrowserSurface {
                 Feature::InlineHtml=>Support::Partial("inline HTML dispatch; base address remains engine-owned".into()),
                 Feature::Zoom=>support(caps.document.page_zoom.clone()),
                 Feature::Mouse=>support(caps.pointer.mouse.clone()),
+                Feature::Ime if producer.accepts_ime()=>Support::Partial("committed text; the producer may refuse preedit and composition control".into()),
                 Feature::Scroll|Feature::Focus=>Support::Partial("dispatch through the installed platform binding; explicit refusal is preserved".into()),
                 Feature::Keyboard|Feature::NativeKeyboard|Feature::Text=>Support::Partial("virtual key and composed text fields; repeat and independent native character fields are unavailable in the platform extension".into()),
                 _=>Support::Unsupported("use the explicit platform extension; this shared adapter does not expose this operation".into()),
@@ -74,6 +83,9 @@ impl BrowserSurface {
         let viewport = viewport.validate()?;
         if report.presentation == PresentationMode::HostDevice
             || report.semantics != SemanticProtocol::Unavailable
+            || (report.feature(Feature::Ime).permits()
+                && (!producer.accepts_ime()
+                    || !matches!(report.feature(Feature::Ime), Support::Partial(_))))
             || report.features().any(|(feature, support)| {
                 support.permits()
                     && !matches!(
@@ -90,6 +102,7 @@ impl BrowserSurface {
                             | Feature::Keyboard
                             | Feature::NativeKeyboard
                             | Feature::Text
+                            | Feature::Ime
                     )
             })
         {
@@ -100,6 +113,7 @@ impl BrowserSurface {
                 "browser control binding required".into(),
             ));
         }
+        native_hint(producer.set_scale_factor(viewport.scale))?;
         producer
             .resize(viewport.width, viewport.height)
             .map_err(backend)?;
@@ -251,6 +265,9 @@ impl Surface for BrowserSurface {
         self.protocol.ensure_live()?;
         let v = v.validate()?;
         if self.viewport != v {
+            if self.viewport.scale != v.scale {
+                native_hint(self.producer.set_scale_factor(v.scale))?;
+            }
             self.producer.resize(v.width, v.height).map_err(backend)?;
             self.viewport = v;
         }
@@ -258,7 +275,10 @@ impl Surface for BrowserSurface {
     }
     fn set_visible(&mut self, visible: bool) -> Result<()> {
         self.protocol.ensure_live()?;
-        self.visible = visible;
+        if self.visible != visible {
+            native_hint(self.producer.set_visible(visible))?;
+            self.visible = visible;
+        }
         Ok(())
     }
     fn input(&mut self, input: Input) -> Result<()> {
@@ -315,6 +335,19 @@ impl Surface for BrowserSurface {
                 )
             },
             Input::Document(input) => match input {
+                SessionInput::Ime(ime) => {
+                    let Some(event) = crate::SurfaceImeEvent::from_session(ime)
+                        .map_err(|error| Error::Invalid(error.to_string()))?
+                    else {
+                        return Ok(());
+                    };
+                    self.producer
+                        .send_ime_input(event)
+                        .map_err(|error| match error {
+                            crate::SurfaceError::Unsupported(reason) => Error::Unsupported(reason),
+                            other => backend(other),
+                        })
+                },
                 SessionInput::PointerMoved { x, y, modifiers }
                     if modifiers == SessionModifiers::default() =>
                 {

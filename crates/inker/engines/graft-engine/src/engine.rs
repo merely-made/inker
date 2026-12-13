@@ -522,6 +522,27 @@ mod tests {
     }
 
     #[test]
+    fn legacy_graft_host_does_not_silently_drop_modified_wheel_or_ime() {
+        let mut page = GraftProducer::new(Box::new(StubSurface::default()));
+        assert!(!page.accepts_ime());
+        let mut wheel = inker::SurfaceWheelEvent {
+            position: PhysicalPosition { x: 1., y: 2. },
+            delta: (0., 5.),
+            modifiers: Default::default(),
+        };
+        page.send_wheel_input(wheel.clone()).unwrap();
+        wheel.modifiers.shift = true;
+        for result in [
+            page.send_wheel_input(wheel),
+            page.send_ime_input(inker::SurfaceImeEvent::Commit("字".into())),
+            page.set_visible(false),
+            page.set_scale_factor(1.5),
+        ] {
+            assert!(matches!(result, Err(SurfaceError::Unsupported(_))));
+        }
+    }
+
+    #[test]
     fn graft_capture_stays_unsupported_until_the_protocol_is_wired() {
         let caps = StubSurface::default().web_capabilities().document;
         assert!(matches!(

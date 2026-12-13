@@ -56,6 +56,20 @@ pub struct GraftFrame {
 /// drives all views sharing one process-owned Servo instance on its UI thread.
 pub trait GraftSurface {
     fn resize(&mut self, width: u32, height: u32) -> Result<(), SurfaceError>;
+    /// # Errors
+    /// Native visibility is unavailable or the change failed.
+    fn set_visible(&mut self, _visible: bool) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "native visibility is unavailable".into(),
+        ))
+    }
+    /// # Errors
+    /// Unsupported, invalid or rejected display scale.
+    fn set_scale_factor(&mut self, _scale: f32) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "display scale is unavailable".into(),
+        ))
+    }
 
     /// Pump Servo and return the latest frame, if a new composited frame is
     /// ready. `Ok(None)` when nothing new this tick.
@@ -104,6 +118,14 @@ pub trait GraftSurface {
         operation: DragOperationSet,
     ) -> Result<(), SurfaceError>;
     fn notify_keyboard(&mut self, ev: KeyboardEvent) -> Result<(), SurfaceError>;
+    fn accepts_ime(&self) -> bool {
+        false
+    }
+    /// # Errors
+    /// Native composition is unavailable or this step is unsupported.
+    fn notify_ime(&mut self, _event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported("IME is unavailable".into()))
+    }
     fn focus(&mut self, reason: FocusReason) -> Result<(), SurfaceError>;
 
     fn poll_navigation_event(&mut self) -> Option<NavigationEvent>;
@@ -267,6 +289,22 @@ impl GraftProducer {
 }
 
 impl SurfaceProducer for GraftProducer {
+    fn set_visible(&mut self, visible: bool) -> Result<(), SurfaceError> {
+        self.inner.set_visible(visible)
+    }
+
+    fn set_scale_factor(&mut self, scale: f32) -> Result<(), SurfaceError> {
+        self.inner.set_scale_factor(scale)
+    }
+
+    fn accepts_ime(&self) -> bool {
+        self.inner.accepts_ime()
+    }
+
+    fn send_ime_input(&mut self, event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
+        self.inner.notify_ime(event)
+    }
+
     fn resize(&mut self, width: u32, height: u32) -> Result<(), SurfaceError> {
         self.inner.resize(width, height)
     }

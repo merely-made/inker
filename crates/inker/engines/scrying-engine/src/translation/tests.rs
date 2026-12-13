@@ -17,6 +17,42 @@ fn optimistic_backend_capabilities(backend: ScryingBackend) -> ScryingCapabiliti
 
 struct OptimisticProducer;
 
+#[test]
+fn hidden_system_pages_do_not_poll_or_restart_capture_and_resume_on_show() {
+    use std::{cell::RefCell, rc::Rc};
+    struct RecordingProducer(Rc<RefCell<Vec<&'static str>>>);
+    impl scrying::WebSurfaceProducer for RecordingProducer {
+        fn capabilities(&self) -> ScryingCapabilities {
+            optimistic_backend_capabilities(ScryingBackend::WebView2)
+        }
+        fn set_visible(&mut self, visible: bool) -> Result<(), WebSurfaceError> {
+            self.0
+                .borrow_mut()
+                .push(if visible { "show" } else { "hide" });
+            Ok(())
+        }
+        fn acquire_frame(&mut self) -> Result<WebSurfaceFrame, WebSurfaceError> {
+            panic!("never block")
+        }
+        fn try_acquire_frame(&mut self) -> Result<Option<WebSurfaceFrame>, WebSurfaceError> {
+            self.0.borrow_mut().push("poll");
+            Ok(None)
+        }
+        fn restart_capture_after_stall(&mut self) -> Result<(), WebSurfaceError> {
+            panic!("hidden polls are not a stall")
+        }
+    }
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut producer = crate::ScryingProducer::new(Box::new(RecordingProducer(log.clone())), None);
+    producer.set_visible(false).unwrap();
+    for _ in 0..650 {
+        assert!(producer.acquire_frame().unwrap().is_none());
+    }
+    producer.set_visible(true).unwrap();
+    assert!(producer.acquire_frame().unwrap().is_none());
+    assert_eq!(*log.borrow(), ["hide", "show", "poll"]);
+}
+
 impl scrying::WebSurfaceProducer for OptimisticProducer {
     fn capabilities(&self) -> ScryingCapabilities {
         optimistic_backend_capabilities(ScryingBackend::WebView2)
@@ -91,8 +127,8 @@ fn capabilities_keep_projected_request_events_partial() {
             destination_path: "file.txt".into(),
             total_bytes_expected: Some(12),
         }),
-        Some(WebSurfaceEvent::DownloadRequested { url, suggested_name })
-            if url == "https://example.test/file" && suggested_name.as_deref() == Some("file.txt")
+        Some(WebSurfaceEvent::Download(inker::SurfaceDownloadEvent::Started { id: 7, url, suggested_filename, destination_path, total_bytes_expected: Some(12) }))
+            if url == "https://example.test/file" && suggested_filename == "file.txt" && destination_path == std::path::Path::new("file.txt")
     ));
     assert!(matches!(
         map_web_event(ScryingNavEvent::ContextMenuRequested {
@@ -111,6 +147,63 @@ fn capabilities_keep_projected_request_events_partial() {
         }),
         Some(WebSurfaceEvent::NewWindowRequested { .. })
     ));
+}
+
+#[test]
+fn unheld_authentication_is_an_observation_without_a_sensitive_url_or_answer_id() {
+    for source in [scrying::AuthSource::Page, scrying::AuthSource::Download] {
+        let event = ScryingNavEvent::AuthChallenged {
+            url: "https://example.test/?token=secret".into(),
+            host: String::new(),
+            auth_method: "WebView2BasicAuthentication".into(),
+            source,
+        };
+        assert!(matches!(
+            map_web_event(event),
+            Some(WebSurfaceEvent::BackendDiagnostic { message, .. }) if !message.contains("secret")
+        ));
+    }
+}
+
+#[test]
+fn download_progress_and_terminal_results_retain_the_full_native_id() {
+    use inker::SurfaceDownloadEvent as Download;
+    let id = scrying::DownloadId(u64::MAX);
+    let path = std::path::PathBuf::from("résumé.txt");
+    assert_eq!(
+        map_web_event(ScryingNavEvent::DownloadProgress {
+            id,
+            bytes_written: 1024,
+            total_bytes_expected: None
+        }),
+        Some(WebSurfaceEvent::Download(Download::Progress {
+            id: id.0,
+            bytes_received: 1024,
+            total_bytes_expected: None
+        }))
+    );
+    for error in [None, Some("disk full".to_string())] {
+        assert_eq!(
+            map_web_event(ScryingNavEvent::DownloadFinished {
+                id,
+                destination_path: path.clone(),
+                error: error.clone()
+            }),
+            Some(WebSurfaceEvent::Download(Download::Finished {
+                id: id.0,
+                destination_path: path.clone(),
+                error
+            }))
+        );
+    }
+    assert_eq!(
+        map_web_event(ScryingNavEvent::DownloadCancelled {
+            id,
+            destination_path: path,
+            resume_data: None
+        }),
+        Some(WebSurfaceEvent::Download(Download::Cancelled { id: id.0 }))
+    );
 }
 
 #[test]

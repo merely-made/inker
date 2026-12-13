@@ -63,7 +63,10 @@ pub struct HttpProtectionSpace {
     pub realm: Option<String>,
     /// Authentication scheme token, normalized to ASCII lowercase.
     pub scheme: String,
-    pub is_proxy: bool,
+    /// `None` when the engine cannot distinguish origin and proxy
+    /// challenges. Such requests require a fresh, one-use host answer.
+    #[serde(default)]
+    pub is_proxy: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

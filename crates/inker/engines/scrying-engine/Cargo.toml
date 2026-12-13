@@ -33,5 +33,11 @@ dpi.workspace = true
 tracing.workspace = true
 wgpu.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# The host-owned controller, Find interface and prompt deferrals on Windows.
+url = "2.5"
+webview2-com = "0.39.1"
+windows = { version = "0.62", features = ["Win32_Foundation"] }
+
 [lints]
 workspace = true

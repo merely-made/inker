@@ -4,9 +4,7 @@ use super::*;
 
 // ── Events ────────────────────────────────────────────────────────────
 
-/// Lossy map scrying's rich event vocabulary to inker's portable subset.
-/// Returns `None` for events that have no inker equivalent today (downloads,
-/// permissions, drag, context menu, etc.); they're dropped at the boundary.
+/// Navigation-only view. Use `map_web_event` for downloads and other controls.
 pub fn map_navigation_event(ev: ScryingNavEvent) -> Option<InkerNavEvent> {
     match ev {
         ScryingNavEvent::Starting { url } => Some(InkerNavEvent::Started { url }),
@@ -30,6 +28,7 @@ pub fn map_navigation_event(ev: ScryingNavEvent) -> Option<InkerNavEvent> {
 }
 
 pub fn map_web_event(ev: ScryingNavEvent) -> Option<WebSurfaceEvent> {
+    use inker::SurfaceDownloadEvent as Download;
     match ev {
         ScryingNavEvent::Starting { url } => {
             Some(WebSurfaceEvent::Navigation(InkerNavEvent::Started { url }))
@@ -57,37 +56,46 @@ pub fn map_web_event(ev: ScryingNavEvent) -> Option<WebSurfaceEvent> {
         ScryingNavEvent::ContentProcessTerminated => Some(WebSurfaceEvent::ProcessCrashed {
             reason: "web content process terminated".into(),
         }),
-        ScryingNavEvent::AuthChallenged { url, host, .. } => {
-            Some(WebSurfaceEvent::BackendDiagnostic {
-                severity: "info".into(),
-                message: format!(
-                    "authentication challenge handled by the system provider: {}",
-                    if host.is_empty() { url } else { host }
-                ),
-            })
-        },
+        // A supplier notification carries neither a deferral nor proof of
+        // completion. Only the concrete owner can issue an actionable request.
+        ScryingNavEvent::AuthChallenged { .. } => Some(WebSurfaceEvent::BackendDiagnostic {
+            severity: "info".into(),
+            message: "system webview observed an authentication challenge".into(),
+        }),
         ScryingNavEvent::DownloadStarted {
+            id,
             url,
             suggested_filename,
-            ..
-        } => Some(WebSurfaceEvent::DownloadRequested {
+            destination_path,
+            total_bytes_expected,
+        } => Some(WebSurfaceEvent::Download(Download::Started {
+            id: id.0,
             url,
-            suggested_name: Some(suggested_filename),
-        }),
-        ScryingNavEvent::DownloadProgress { .. } => Some(WebSurfaceEvent::BackendDiagnostic {
-            severity: "info".into(),
-            message: "download progressed".into(),
-        }),
-        ScryingNavEvent::DownloadFinished { error, .. } => {
-            Some(WebSurfaceEvent::BackendDiagnostic {
-                severity: if error.is_some() { "warn" } else { "info" }.into(),
-                message: error.unwrap_or_else(|| "download finished".into()),
-            })
+            suggested_filename,
+            destination_path,
+            total_bytes_expected,
+        })),
+        ScryingNavEvent::DownloadProgress {
+            id,
+            bytes_written,
+            total_bytes_expected,
+        } => Some(WebSurfaceEvent::Download(Download::Progress {
+            id: id.0,
+            bytes_received: bytes_written,
+            total_bytes_expected,
+        })),
+        ScryingNavEvent::DownloadFinished {
+            id,
+            destination_path,
+            error,
+        } => Some(WebSurfaceEvent::Download(Download::Finished {
+            id: id.0,
+            destination_path,
+            error,
+        })),
+        ScryingNavEvent::DownloadCancelled { id, .. } => {
+            Some(WebSurfaceEvent::Download(Download::Cancelled { id: id.0 }))
         },
-        ScryingNavEvent::DownloadCancelled { .. } => Some(WebSurfaceEvent::BackendDiagnostic {
-            severity: "warn".into(),
-            message: "download cancelled".into(),
-        }),
         ScryingNavEvent::DropDetected {
             x, y, primary_url, ..
         } => Some(WebSurfaceEvent::BackendDiagnostic {

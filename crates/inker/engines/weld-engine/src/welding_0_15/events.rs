@@ -7,6 +7,9 @@ pub fn map_event(
     active_find_query: Option<&DocumentFindQuery>,
 ) -> WebSurfaceEvent {
     match event {
+        CefSurfaceEvent::ProducerFailed { message } => {
+            WebSurfaceEvent::ProcessCrashed { reason: message }
+        },
         CefSurfaceEvent::WebMessage(payload) => WebSurfaceEvent::WebMessage(WebMessage {
             tag: "welding".into(),
             payload,
@@ -33,6 +36,7 @@ pub(super) fn map_navigation_event(
     event: welding_0_15::NavigationEvent,
     active_find_query: Option<&DocumentFindQuery>,
 ) -> WebSurfaceEvent {
+    use inker::SurfaceDownloadEvent as Download;
     use welding_0_15::NavigationEvent as Event;
     match event {
         Event::LoadStart { url } => WebSurfaceEvent::Navigation(NavigationEvent::Started { url }),
@@ -111,7 +115,7 @@ pub(super) fn map_navigation_event(
                 port,
                 realm: (!realm.is_empty()).then_some(realm),
                 scheme: scheme.to_ascii_lowercase(),
-                is_proxy,
+                is_proxy: Some(is_proxy),
             },
         }),
         Event::ConsoleMessage {
@@ -138,12 +142,38 @@ pub(super) fn map_navigation_event(
             image_url: (!source_url.is_empty()).then_some(source_url),
         },
         Event::DownloadStarted {
+            id,
             url,
             suggested_filename,
-            ..
-        } => WebSurfaceEvent::DownloadRequested {
+            destination_path,
+            total_bytes_expected,
+        } => WebSurfaceEvent::Download(Download::Started {
+            id: u64::from(id),
             url,
-            suggested_name: (!suggested_filename.is_empty()).then_some(suggested_filename),
+            suggested_filename,
+            destination_path,
+            total_bytes_expected,
+        }),
+        Event::DownloadProgress {
+            id,
+            bytes_received,
+            total_bytes_expected,
+        } => WebSurfaceEvent::Download(Download::Progress {
+            id: u64::from(id),
+            bytes_received,
+            total_bytes_expected,
+        }),
+        Event::DownloadFinished {
+            id,
+            destination_path,
+            error,
+        } => WebSurfaceEvent::Download(Download::Finished {
+            id: u64::from(id),
+            destination_path,
+            error,
+        }),
+        Event::DownloadCancelled { id, .. } => {
+            WebSurfaceEvent::Download(Download::Cancelled { id: u64::from(id) })
         },
         other => WebSurfaceEvent::BackendDiagnostic {
             severity: "info".into(),
@@ -274,6 +304,7 @@ pub fn map_capabilities(
         backend_version: Some("0.15".into()),
         frame_transport: match surface_mode {
             CefSurfaceMode::AcceleratedPaint => WebFrameTransportMode::ImportedTexture,
+            CefSurfaceMode::CpuPaint => WebFrameTransportMode::CpuSnapshot,
             _ => WebFrameTransportMode::Unsupported,
         },
         cookie: CookieCapabilities {
@@ -333,12 +364,11 @@ pub fn map_capabilities(
         devtools: WebFeatureStatus::unsupported(
             "the Inker Weld adapter does not expose Welding's CDP channel",
         ),
-        popups: if matches!(caps.popups, BrowserFeatureStatus::Supported) {
-            WebFeatureStatus::Partial {
-                detail: "new-window requests are exposed; popup-widget textures are not".into(),
-            }
-        } else {
-            supported(caps.popups)
+        popups: match caps.popups {
+            BrowserFeatureStatus::Unsupported(reason) => WebFeatureStatus::unsupported(reason),
+            _ => WebFeatureStatus::Partial {
+                detail: "new-window requests are reported; popup widgets need a host device".into(),
+            },
         },
         permissions: configured(
             config.handle_permission_requests,
@@ -357,9 +387,15 @@ pub fn map_capabilities(
             file_items: supported(caps.drag_drop),
             string_items: supported(caps.drag_drop),
         },
-        ime_observability: WebFeatureStatus::unsupported(
-            "the Weld adapter does not yet expose CEF composition geometry",
-        ),
+        ime_observability: if caps.accelerated_paint_available || caps.cpu_paint_available {
+            WebFeatureStatus::Partial {
+                detail:
+                    "composition bounds are reported; caret geometry outside a composition is not"
+                        .into(),
+            }
+        } else {
+            WebFeatureStatus::unsupported("Welding has no CEF runtime on this build")
+        },
         accessibility: WebFeatureStatus::unsupported(
             "Welding exposes pixels rather than an accessibility tree",
         ),

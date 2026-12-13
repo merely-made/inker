@@ -440,10 +440,10 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
         },
         document: DocumentCapabilities {
             find_in_page: WebFeatureStatus::unsupported(
-                "scrying-engine does not forward Inker's document find commands or results",
+                "document find requires a concrete host binding, not the portable Scry producer",
             ),
             page_zoom: WebFeatureStatus::unsupported(
-                "scrying-engine forwards legacy zoom settings but does not implement typed set_page_zoom or its outcome",
+                "the portable Scry producer forwards legacy zoom settings without typed readback",
             ),
             // P1 defines a correlated capture protocol. The legacy CPU
             // snapshot capability cannot satisfy it until this adapter accepts
@@ -461,7 +461,7 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
         ),
         downloads: projected_event_capability(
             features.downloads,
-            "download requests are projected, but destination decisions, correlated lifecycle, and controls are not",
+            "download lifecycle is reported; destination decisions and controls require a concrete host binding",
         ),
         devtools: capability_status(features.devtools),
         popups: projected_event_capability(
@@ -469,10 +469,10 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
             "new-window requests are projected, but popup-widget surfaces are not",
         ),
         permissions: WebFeatureStatus::unsupported(
-            "scrying-engine does not expose retained permission requests or forward Inker's answers",
+            "permission deferrals require a concrete host binding",
         ),
         auth: WebFeatureStatus::unsupported(
-            "scrying-engine emits authentication diagnostics but does not forward Inker's credential answers",
+            "the portable Scry producer emits observations, not held authentication requests",
         ),
         context_menus: match backend {
             ScryingBackend::WebView2 | ScryingBackend::WkWebView => WebFeatureStatus::Partial {

@@ -198,7 +198,7 @@ pub trait SurfaceEngine: Send + Sync {
 
 /// Long-lived surface producer. Owns a WebView control until dropped.
 ///
-/// All methods take `&mut self`: the producer is single-owner, driven
+/// The producer is single-owner, driven
 /// sequentially by the host's render loop. Input flows in through `send_*`
 /// and `move_focus`; output flows out through `acquire_frame` and `poll_*`.
 ///
@@ -209,9 +209,39 @@ pub trait SurfaceProducer {
     // ── Layout ──────────────────────────────────────────────────────────────
     fn resize(&mut self, width: u32, height: u32) -> Result<(), SurfaceError>;
     fn set_offset(&mut self, x: i32, y: i32) -> Result<(), SurfaceError>;
+    /// Physical pixels per display-independent pixel, before any page zoom.
+    /// Sizes and positions elsewhere in this trait stay physical.
+    /// # Errors
+    /// Unsupported display scaling or an invalid or rejected scale.
+    fn set_scale_factor(&mut self, _scale: f32) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "display scale is not wired for this surface".into(),
+        ))
+    }
+    /// Whether any view currently shows this surface. A hidden producer may
+    /// stop painting; it must resume when shown again.
+    /// # Errors
+    /// Native visibility is unavailable or the change failed.
+    fn set_visible(&mut self, _visible: bool) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "visibility is not wired for this surface".into(),
+        ))
+    }
 
     // ── Frame acquisition ────────────────────────────────────────────────────
     fn acquire_frame(&mut self) -> Result<Option<SurfaceFrame>, SurfaceError>;
+    /// The popup widget's latest paint, if one is showing and has repainted.
+    /// The host keeps drawing the last one while [`Self::popup_rect`] is `Some`.
+    /// # Errors
+    /// The producer failed to acquire or import a widget paint.
+    fn acquire_popup_frame(&mut self) -> Result<Option<SurfacePopupFrame>, SurfaceError> {
+        Ok(None)
+    }
+    /// Where the popup widget is showing; `None` when none is open. A popup
+    /// closes without painting, so this is the signal to stop drawing it.
+    fn popup_rect(&self) -> Option<SurfaceRect> {
+        None
+    }
 
     // ── Input ────────────────────────────────────────────────────────────────
     fn send_mouse_input(&mut self, ev: MouseEvent) -> Result<(), SurfaceError>;
@@ -256,6 +286,23 @@ pub trait SurfaceProducer {
         ))
     }
     fn send_keyboard_input(&mut self, ev: KeyboardEvent) -> Result<(), SurfaceError>;
+    /// Whether the host should enable OS text input for this producer.
+    /// Commit support does not imply preedit or candidate-window geometry.
+    fn accepts_ime(&self) -> bool {
+        false
+    }
+    /// Deliver one OS text-composition step to the focused page.
+    /// # Errors
+    /// Unsupported step, invalid selection or native input failure.
+    fn send_ime_input(&mut self, _event: SurfaceImeEvent) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "text composition is not wired for this surface".into(),
+        ))
+    }
+    /// Composition geometry, if it moved since the last call.
+    fn poll_ime_composition(&mut self) -> Option<SurfaceImeComposition> {
+        None
+    }
     fn move_focus(&mut self, reason: FocusReason) -> Result<(), SurfaceError>;
 
     /// Move the producer's native embedding to another host window.
@@ -393,8 +440,8 @@ pub trait WebSurface: SurfaceProducer {
     fn can_go_forward(&self) -> bool;
 
     /// Start or step the hosted engine's page search. Results arrive through
-    /// [`WebSurfaceEvent::DocumentFindChanged`], preserving the surface event
-    /// order rather than adding a filtered result poller.
+    /// [`WebSurfaceEvent::DocumentFindChanged`] or
+    /// [`WebSurfaceEvent::DocumentFindFailed`] on the ordered event stream.
     fn document_find(
         &mut self,
         _query: &DocumentFindQuery,

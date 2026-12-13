@@ -127,6 +127,46 @@ pub trait WeldSurface {
     fn notify_keyboard(&mut self, ev: KeyboardEvent) -> Result<(), SurfaceError>;
     fn focus(&mut self, reason: FocusReason) -> Result<(), SurfaceError>;
 
+    fn accepts_ime(&self) -> bool {
+        false
+    }
+    /// One OS text-composition step for the focused page.
+    /// # Errors
+    /// Unsupported step, invalid selection or native input failure.
+    fn notify_ime(&mut self, _event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "text composition is not wired by this host".into(),
+        ))
+    }
+    fn poll_ime_composition(&mut self) -> Option<inker::SurfaceImeComposition> {
+        None
+    }
+    /// Physical pixels per display-independent pixel, before page zoom.
+    /// # Errors
+    /// Unsupported, invalid or rejected display scale.
+    fn set_scale_factor(&mut self, _scale: f32) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "display scale is not wired by this host".into(),
+        ))
+    }
+    /// Whether any view shows this surface; CEF stops painting a hidden one.
+    /// # Errors
+    /// Native visibility is unavailable or the change failed.
+    fn set_visible(&mut self, _visible: bool) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Unsupported(
+            "visibility is not wired by this host".into(),
+        ))
+    }
+    /// The popup widget's latest paint (`<select>` list, autocomplete).
+    /// # Errors
+    /// A native widget paint could not be acquired or imported.
+    fn acquire_popup(&mut self) -> Result<Option<inker::SurfacePopupFrame>, SurfaceError> {
+        Ok(None)
+    }
+    fn popup_rect(&self) -> Option<inker::SurfaceRect> {
+        None
+    }
+
     fn poll_cursor_shape(&mut self) -> Option<CursorShape>;
     /// The one host-facing event stream, preserving callback order across
     /// navigation, page messages, scripts, and cookies.
@@ -261,6 +301,34 @@ impl SurfaceProducer for WeldProducer {
 
     fn move_focus(&mut self, reason: FocusReason) -> Result<(), SurfaceError> {
         self.inner.focus(reason)
+    }
+
+    fn accepts_ime(&self) -> bool {
+        self.inner.accepts_ime()
+    }
+
+    fn send_ime_input(&mut self, event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
+        self.inner.notify_ime(event)
+    }
+
+    fn poll_ime_composition(&mut self) -> Option<inker::SurfaceImeComposition> {
+        self.inner.poll_ime_composition()
+    }
+
+    fn set_scale_factor(&mut self, scale: f32) -> Result<(), SurfaceError> {
+        self.inner.set_scale_factor(scale)
+    }
+
+    fn set_visible(&mut self, visible: bool) -> Result<(), SurfaceError> {
+        self.inner.set_visible(visible)
+    }
+
+    fn acquire_popup_frame(&mut self) -> Result<Option<inker::SurfacePopupFrame>, SurfaceError> {
+        self.inner.acquire_popup()
+    }
+
+    fn popup_rect(&self) -> Option<inker::SurfaceRect> {
+        self.inner.popup_rect()
     }
 
     fn poll_cursor_shape(&mut self) -> Option<CursorShape> {

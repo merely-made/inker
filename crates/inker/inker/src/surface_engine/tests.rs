@@ -7,6 +7,22 @@ use crate::{PageCaptureImageArtifact, PageCaptureScope, PageCaptureViewportFacts
 #[derive(Debug, PartialEq, Eq)]
 struct TestOwnedFrame(u32);
 
+#[test]
+fn authentication_preserves_reported_proxy_bits_and_never_guesses_missing_ones() {
+    let mut value = serde_json::json!({
+        "origin_url": "https://example.test",
+        "host": "example.test", "port": 443, "scheme": "basic", "realm": null
+    });
+    let decode = |value| serde_json::from_value::<HttpProtectionSpace>(value).unwrap();
+    assert_eq!(decode(value.clone()).is_proxy, None);
+    for role in [Some(true), Some(false), None] {
+        value["is_proxy"] = serde_json::json!(role);
+        let parsed = decode(value.clone());
+        assert_eq!(parsed.is_proxy, role);
+        assert_eq!(serde_json::to_value(parsed).unwrap(), value);
+    }
+}
+
 impl OwnedSurfaceFrame for TestOwnedFrame {
     fn payload_kind(&self) -> &'static str {
         "test.owned-frame"
@@ -69,6 +85,75 @@ impl SurfaceProducer for StubProducer {
 }
 
 struct StubSurfaceEngine;
+
+#[test]
+fn legacy_surface_rejects_native_controls_and_reports_no_widget() {
+    let mut surface = StubProducer;
+    assert!(!surface.accepts_ime());
+    assert!(matches!(
+        surface.send_ime_input(SurfaceImeEvent::Commit("字".into())),
+        Err(SurfaceError::Unsupported(_))
+    ));
+    assert!(matches!(
+        surface.set_visible(false),
+        Err(SurfaceError::Unsupported(_))
+    ));
+    assert!(matches!(
+        surface.set_scale_factor(1.5),
+        Err(SurfaceError::Unsupported(_))
+    ));
+    assert!(surface.poll_ime_composition().is_none());
+    assert!(surface.acquire_popup_frame().unwrap().is_none());
+    assert!(surface.popup_rect().is_none());
+}
+
+#[test]
+fn ime_ranges_cross_utf8_scalars_and_utf16_without_splitting_surrogates() {
+    use crate::SessionIme;
+    let preedit = |selection| {
+        SurfaceImeEvent::from_session(SessionIme::Preedit {
+            text: "字🦦e\u{301}".into(),
+            selection,
+        })
+    };
+    let Some(SurfaceImeEvent::Preedit { text, selection }) = preedit(Some((7, 3))).unwrap() else {
+        panic!("preedit")
+    };
+    assert_eq!(selection, Some((2, 1)));
+    assert_eq!(
+        SurfaceImeEvent::preedit_utf16(&text, selection).unwrap(),
+        (3, 1)
+    );
+    assert_eq!(SurfaceImeEvent::preedit_utf16(&text, None).unwrap(), (5, 5));
+    assert!(matches!(
+        preedit(Some((4, 7))),
+        Err(SurfaceError::InputFailed(_))
+    ));
+    assert!(matches!(
+        preedit(Some((0, 100))),
+        Err(SurfaceError::InputFailed(_))
+    ));
+    assert!(matches!(
+        SurfaceImeEvent::preedit_utf16(&text, Some((0, 5))),
+        Err(SurfaceError::InputFailed(_))
+    ));
+    assert_eq!(
+        SurfaceImeEvent::from_session(SessionIme::Enabled).unwrap(),
+        None
+    );
+    for end in [
+        SessionIme::Disabled,
+        SessionIme::Preedit {
+            text: String::new(),
+            selection: None,
+        },
+    ] {
+        assert_eq!(
+            SurfaceImeEvent::from_session(end).unwrap(),
+            Some(SurfaceImeEvent::Cancel)
+        );
+    }
+}
 
 impl SurfaceEngine for StubSurfaceEngine {
     fn engine_id(&self) -> &str {

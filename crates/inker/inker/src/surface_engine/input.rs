@@ -214,3 +214,103 @@ pub enum FocusReason {
     ShiftTab,
     Programmatic,
 }
+
+/// One step of an OS text composition, delivered to the focused page.
+///
+/// A producer draws the in-progress text itself. `selection` is a range of
+/// Unicode scalar values within `text`, not bytes; `None` places the caret at
+/// the end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SurfaceImeEvent {
+    /// Set or replace the in-progress composition.
+    Preedit {
+        text: String,
+        selection: Option<(u32, u32)>,
+    },
+    /// Commit `text`, replacing any composition; with none, insert it.
+    Commit(String),
+    /// End the composition and keep its text.
+    Finish { keep_selection: bool },
+    /// Abandon the composition.
+    Cancel,
+}
+
+impl SurfaceImeEvent {
+    /// Translate the session's UTF-8 byte range to scalar offsets. Enabling
+    /// the OS input method alone produces no text or composition.
+    ///
+    /// # Errors
+    /// Invalid byte boundary, out-of-range selection or scalar index overflow.
+    pub fn from_session(ime: crate::SessionIme) -> Result<Option<Self>, SurfaceError> {
+        use crate::SessionIme;
+        Ok(Some(match ime {
+            SessionIme::Enabled => return Ok(None),
+            SessionIme::Disabled => Self::Cancel,
+            SessionIme::Commit(text) => Self::Commit(text),
+            SessionIme::Preedit { text, selection } => {
+                let scalar = |offset| {
+                    text.get(..offset)
+                        .and_then(|s| u32::try_from(s.chars().count()).ok())
+                        .ok_or_else(|| SurfaceError::InputFailed("invalid IME byte offset".into()))
+                };
+                let selection = match selection {
+                    Some((a, b)) => Some((scalar(a)?, scalar(b)?)),
+                    None => None,
+                };
+                if text.is_empty() {
+                    Self::Cancel
+                } else {
+                    Self::Preedit { text, selection }
+                }
+            },
+        }))
+    }
+
+    /// For engines whose native composition range counts UTF-16 code units.
+    /// Never clamp an out-of-range selection or reorder its endpoints.
+    ///
+    /// # Errors
+    /// Invalid scalar index or UTF-16 offset overflow.
+    pub fn preedit_utf16(
+        text: &str,
+        selection: Option<(u32, u32)>,
+    ) -> Result<(u32, u32), SurfaceError> {
+        let offset = |index: u32| {
+            let mut chars = text.chars();
+            let mut units = 0_u32;
+            for _ in 0..index {
+                units = chars
+                    .next()
+                    .and_then(|ch| units.checked_add(ch.len_utf16() as u32))
+                    .ok_or_else(|| SurfaceError::InputFailed("invalid IME scalar offset".into()))?;
+            }
+            Ok::<_, SurfaceError>(units)
+        };
+        match selection {
+            Some((a, b)) => Ok((offset(a)?, offset(b)?)),
+            None => {
+                let end = u32::try_from(text.encode_utf16().count())
+                    .map_err(|_| SurfaceError::InputFailed("IME text too long".into()))?;
+                Ok((end, end))
+            },
+        }
+    }
+}
+
+/// A rectangle in the surface's own physical pixels, origin top-left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Where the text being composed sits, for placing an OS candidate window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceImeComposition {
+    pub bounds: SurfaceRect,
+    /// Native selection reported by the engine, in UTF-16 code units.
+    /// It is not an index into a previously sent preedit string.
+    pub selection: (u32, u32),
+}

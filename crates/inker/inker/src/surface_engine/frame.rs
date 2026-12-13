@@ -141,8 +141,8 @@ pub enum SurfaceSyncHandle {
 
 /// A composited frame from a surface producer.
 ///
-/// `texture` is a raw platform handle, not a `wgpu::Texture` — the host imports it
-/// on its own device, which is what keeps inker wgpu-free. Because importing a
+/// `texture` is a platform handle or an owned payload. Only the engine and
+/// host know its native type, keeping Inker wgpu-free. Because importing a
 /// shared handle every frame is wasteful (and some producers, e.g. WebView2, reuse
 /// one allocation and overwrite it in place), [`resource_epoch`](Self::resource_epoch)
 /// lets the host import once and re-sample.
@@ -164,4 +164,17 @@ pub struct SurfaceFrame {
     /// import-once signal a type-erased producer would otherwise lose (the reason
     /// scrying once held its concrete producer outside the registry).
     pub resource_epoch: u64,
+}
+
+/// A popup widget painted apart from the page: a `<select>` list, an
+/// autocomplete list or a date picker.
+///
+/// Off-screen engines paint these as a second texture. The host draws `frame`
+/// over the page at `rect` for as long as
+/// [`SurfaceProducer::popup_rect`] returns `Some`. This is unrelated to a
+/// new-window request.
+#[derive(Debug)]
+pub struct SurfacePopupFrame {
+    pub frame: SurfaceFrame,
+    pub rect: SurfaceRect,
 }

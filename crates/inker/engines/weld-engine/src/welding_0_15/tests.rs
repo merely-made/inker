@@ -1,5 +1,9 @@
 use super::*;
+use inker::{SurfaceImeEvent, SurfaceProducer};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use welding_0_15::{ImeComposition, PopupSurface};
+
+mod hosted;
 
 #[derive(Default)]
 struct InputLog {
@@ -8,6 +12,17 @@ struct InputLog {
     touches: Vec<TouchInput>,
     fail_key_call: Option<usize>,
     events: VecDeque<CefSurfaceEvent>,
+    preedit: Vec<(String, (u32, u32))>,
+    committed: Vec<String>,
+    finished: Vec<bool>,
+    cancelled: bool,
+    composition: Option<ImeComposition>,
+    scales: Vec<f32>,
+    visibility: Vec<bool>,
+    popup: Option<PopupRect>,
+    paint: bool,
+    native: Option<Result<NativeFrame, WeldError>>,
+    transfer: welding_0_15::FrameTransfer,
 }
 
 struct RecordingProducer(Rc<RefCell<InputLog>>);
@@ -24,6 +39,85 @@ macro_rules! unused_operation {
     }
 
 impl CefSurfaceProducer for RecordingProducer {
+    fn try_acquire_native_frame(&mut self) -> Result<Option<NativeFrame>, WeldError> {
+        self.0.borrow_mut().native.take().transpose()
+    }
+    fn frame_transfer(&self) -> welding_0_15::FrameTransfer {
+        self.0.borrow().transfer
+    }
+    fn capabilities(&self) -> welding_0_15::CefSurfaceCapabilities {
+        let mut caps = welding_0_15::CefSurfaceCapabilities::probe();
+        caps.accelerated_paint_available = true;
+        caps.popups = BrowserFeatureStatus::Partial("no new browsers");
+        caps
+    }
+    fn ime_set_composition(&mut self, text: &str, selection: (u32, u32)) -> Result<(), WeldError> {
+        self.0
+            .borrow_mut()
+            .preedit
+            .push((text.to_owned(), selection));
+        Ok(())
+    }
+    fn ime_commit_text(&mut self, text: &str) -> Result<(), WeldError> {
+        self.0.borrow_mut().committed.push(text.to_owned());
+        Ok(())
+    }
+    fn ime_finish_composing(&mut self, keep: bool) -> Result<(), WeldError> {
+        self.0.borrow_mut().finished.push(keep);
+        Ok(())
+    }
+    fn ime_cancel_composition(&mut self) -> Result<(), WeldError> {
+        self.0.borrow_mut().cancelled = true;
+        Ok(())
+    }
+    fn poll_ime_composition(&mut self) -> Option<ImeComposition> {
+        self.0.borrow_mut().composition.take()
+    }
+    fn set_scale_factor(&mut self, scale: f32) -> Result<(), WeldError> {
+        self.0.borrow_mut().scales.push(scale);
+        Ok(())
+    }
+    fn set_visible(&mut self, visible: bool) -> Result<(), WeldError> {
+        self.0.borrow_mut().visibility.push(visible);
+        Ok(())
+    }
+    fn popup_rect(&self) -> Option<PopupRect> {
+        self.0.borrow().popup
+    }
+    fn acquire_popup(&mut self, ctx: &HostWgpuContext) -> Result<Option<PopupSurface>, WeldError> {
+        let mut log = self.0.borrow_mut();
+        if !std::mem::take(&mut log.paint) {
+            return Ok(None);
+        }
+        let rect = log.popup.unwrap();
+        let size = wgpu::Extent3d {
+            width: rect.width,
+            height: rect.height,
+            depth_or_array_layers: 1,
+        };
+        let format = wgpu::TextureFormat::Bgra8Unorm;
+        let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size,
+            format,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        Ok(Some(PopupSurface {
+            texture: ImportedTexture {
+                texture,
+                view,
+                size,
+                format,
+                generation: 42,
+            },
+            rect,
+        }))
+    }
     fn open_devtools(&self) -> Result<(), WeldError> {
         Err(WeldError::PlatformUnsupported(
             "not part of the input fixture",

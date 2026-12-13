@@ -16,7 +16,6 @@
 use std::{path::PathBuf, sync::Arc};
 
 // The package is `grafting-servo`; its library keeps the historical name.
-use servo_wgpu_interop_adapter as grafting_servo;
 use grafting_servo::{
     ServoCursor, ServoEvent, ServoFactory, ServoFramePayload, ServoKeyEvent, ServoModifiers,
     ServoMouseButton, ServoMouseEvent, ServoMouseKind, ServoProducerError, ServoSurface,
@@ -30,8 +29,12 @@ use inker::{
     SurfaceSpawnRequest, SurfaceSyncHandle, SurfaceTextureFormat, WebFeatureStatus,
     WebFrameTransportMode, WebMessage, WebSurfaceCapabilities, WebSurfaceEvent,
 };
+use servo_wgpu_interop_adapter as grafting_servo;
 
 use crate::{GraftFrame, GraftProducerFactory, GraftSurface};
+
+mod hosted;
+pub use hosted::ServoRecoveryHandle;
 
 // The host names configuration and lifecycle through this crate, and reaches
 // Servo only through the library's re-export: its revision stays in wgpu-graft.
@@ -138,12 +141,12 @@ fn map_event(event: ServoEvent) -> WebSurfaceEvent {
         },
         // inker has no stopped-load observation; report the interrupted load
         // as a failure so hosts do not wait on a Finished that will not come.
-        ServoEvent::NavigationStopped { url } => WebSurfaceEvent::Navigation(
-            NavigationEvent::Failed {
+        ServoEvent::NavigationStopped { url } => {
+            WebSurfaceEvent::Navigation(NavigationEvent::Failed {
                 url,
                 reason: "load stopped".into(),
-            },
-        ),
+            })
+        },
     }
 }
 
@@ -286,6 +289,30 @@ impl GraftSurface for ServoGraftSurface {
         Ok(())
     }
 
+    fn set_visible(&mut self, visible: bool) -> Result<(), SurfaceError> {
+        self.inner.set_visible(visible);
+        Ok(())
+    }
+
+    fn set_scale_factor(&mut self, scale: f32) -> Result<(), SurfaceError> {
+        self.inner.set_scale_factor(scale).map_err(map_error)
+    }
+
+    fn accepts_ime(&self) -> bool {
+        true
+    }
+
+    fn notify_ime(&mut self, event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
+        self.inner.ime_commit_text(hosted::committed_text(event)?);
+        Ok(())
+    }
+
+    fn notify_wheel(&mut self, event: inker::SurfaceWheelEvent) -> Result<(), SurfaceError> {
+        let (wheel, modifiers) = hosted::wheel(event);
+        self.inner.send_mouse_with_modifiers(wheel, modifiers);
+        Ok(())
+    }
+
     fn acquire_frame(&mut self) -> Result<Option<GraftFrame>, SurfaceError> {
         let Some(frame) = self.inner.acquire_frame().map_err(map_error)? else {
             return Ok(None);
@@ -416,12 +443,7 @@ impl GraftSurface for ServoGraftSurface {
     fn notify_keyboard(&mut self, event: KeyboardEvent) -> Result<(), SurfaceError> {
         self.inner.send_key(&ServoKeyEvent {
             key_code: event.key_code,
-            modifiers: ServoModifiers {
-                shift: event.modifiers.shift,
-                ctrl: event.modifiers.ctrl,
-                alt: event.modifiers.alt,
-                meta: event.modifiers.meta,
-            },
+            modifiers: hosted::modifiers(event.modifiers),
             pressed: event.pressed,
             text: event.text,
         });
@@ -453,6 +475,7 @@ impl GraftSurface for ServoGraftSurface {
     fn web_capabilities(&self) -> WebSurfaceCapabilities {
         let mut caps = WebSurfaceCapabilities {
             backend_name: "graft.servo".into(),
+            backend_version: Some("0.9".into()),
             frame_transport: WebFrameTransportMode::ImportedTexture,
             ..WebSurfaceCapabilities::default()
         };
@@ -460,14 +483,14 @@ impl GraftSurface for ServoGraftSurface {
             detail: "native load/reload/history; upstream has no stop API".into(),
         };
         caps.document.page_zoom = WebFeatureStatus::Partial {
-            detail: "requested native zoom; effective readback projection is not wired".into(),
+            detail: "native zoom with effective readback; content settles asynchronously".into(),
         };
         caps.pointer.mouse = WebFeatureStatus::Partial {
             detail:
-                "basic down/move/up/cancel; pointer modifiers and rich fields are not projected"
+                "down/move/up and Shift wheel; mouse modifiers, rich fields and cancellation are not projected"
                     .into(),
         };
-        caps.degradation_reasons.push("first Servo slice: physical key codes, rich pointer fields, scripts, cookies, permissions and browser tools remain unavailable".into());
+        caps.degradation_reasons.push("IME commits only; preedit, physical key codes, scripts, cookies, permissions and browser tools remain unavailable".into());
         caps
     }
 

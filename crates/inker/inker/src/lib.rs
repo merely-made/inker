@@ -118,10 +118,11 @@ pub use surface_engine::{
     PermissionDescriptor, PermissionRequest, PermissionState, PhysicalPosition, PointerButtons,
     PointerEvent, PointerInputCapabilities, PointerPhase, PointerType, SameSite,
     ScriptCapabilities, SurfaceAccessibilityActionRequest, SurfaceAccessibilityTreeId,
-    SurfaceAccessibilityUpdate, SurfaceEngine, SurfaceEngineRegistry, SurfaceError, SurfaceFrame,
-    SurfaceProducer, SurfaceSettings, SurfaceSpawnRequest, SurfaceSyncHandle, SurfaceTextureFormat,
-    SurfaceWheelEvent, UserAgentRequestId, WebFrameTransportMode, WebMessage, WebRequestId,
-    WebSurface, WebSurfaceCapabilities, WebSurfaceEvent,
+    SurfaceAccessibilityUpdate, SurfaceDownloadEvent, SurfaceEngine, SurfaceEngineRegistry,
+    SurfaceError, SurfaceFrame, SurfaceImeComposition, SurfaceImeEvent, SurfacePopupFrame,
+    SurfaceProducer, SurfaceRect, SurfaceSettings, SurfaceSpawnRequest, SurfaceSyncHandle,
+    SurfaceTextureFormat, SurfaceWheelEvent, UserAgentRequestId, WebFrameTransportMode, WebMessage,
+    WebRequestId, WebSurface, WebSurfaceCapabilities, WebSurfaceEvent,
 };
 
 /// Crate version.

@@ -2,6 +2,63 @@
 
 use super::*;
 
+/// Only upload pixels that the producer actually supplied. Never switch
+/// policies or read a native GPU allocation back after a failed import.
+pub(super) fn prepare_frame(
+    native: NativeFrame,
+    host: Option<&HostWgpuContext>,
+    transfer: welding_0_15::FrameTransfer,
+) -> Result<(NativeFrame, WebFrameTransportMode), SurfaceError> {
+    use welding_0_15::{FrameTransfer, WgpuTextureImporter};
+    let NativeFrame::CpuBitmap(bitmap) = &native else {
+        if transfer == FrameTransfer::CpuOnly {
+            return Err(SurfaceError::FrameAcquisitionFailed(
+                "GPU frame on a CPU-only Weld surface".into(),
+            ));
+        }
+        return Ok((native, WebFrameTransportMode::ImportedTexture));
+    };
+    if transfer == FrameTransfer::GpuOnly {
+        return Err(SurfaceError::FrameAcquisitionFailed(
+            "software paint on a GPU-only Weld surface".into(),
+        ));
+    }
+    let dpi::PhysicalSize { width, height } = bitmap.size;
+    let bytes = width
+        .checked_mul(4)
+        .and_then(|row| (row as usize).checked_mul(height as usize));
+    if width == 0
+        || height == 0
+        || bytes != Some(bitmap.data.len())
+        || matches!(
+            map_texture_format(bitmap.format),
+            SurfaceTextureFormat::Other(_)
+        )
+    {
+        return Err(SurfaceError::FrameAcquisitionFailed(
+            "invalid Weld software bitmap".into(),
+        ));
+    }
+    let Some(host) = host else {
+        return Ok((native, WebFrameTransportMode::CpuSnapshot));
+    };
+    let limit = host.device.limits().max_texture_dimension_2d;
+    if width > limit || height > limit {
+        return Err(SurfaceError::FrameAcquisitionFailed(
+            "Weld bitmap exceeds host texture limits".into(),
+        ));
+    }
+    let frame = WgpuTextureImporter::import_with_transfer(native, host, transfer)
+        .map_err(|error| SurfaceError::FrameAcquisitionFailed(error.to_string()))?;
+    Ok((
+        NativeFrame::HostImportedTexture {
+            frame,
+            device: host.device.clone(),
+        },
+        WebFrameTransportMode::CpuSnapshot,
+    ))
+}
+
 pub(super) fn map_native_frame(frame: NativeFrame) -> WeldFrame {
     let size = frame.size();
     let format = map_pixel_format(frame.pixel_format());
@@ -13,6 +70,19 @@ pub(super) fn map_native_frame(frame: NativeFrame) -> WeldFrame {
         height: size.height,
         format,
         resource_epoch,
+    }
+}
+
+pub(super) fn map_texture_format(
+    format: welding_0_15::wgpu::TextureFormat,
+) -> SurfaceTextureFormat {
+    use welding_0_15::wgpu::TextureFormat;
+    match format {
+        TextureFormat::Rgba8Unorm => SurfaceTextureFormat::Rgba8Unorm,
+        TextureFormat::Rgba8UnormSrgb => SurfaceTextureFormat::Rgba8UnormSrgb,
+        TextureFormat::Bgra8Unorm => SurfaceTextureFormat::Bgra8Unorm,
+        TextureFormat::Bgra8UnormSrgb => SurfaceTextureFormat::Bgra8UnormSrgb,
+        _ => SurfaceTextureFormat::Other("unsupported Welding texture format".into()),
     }
 }
 

@@ -224,6 +224,32 @@ impl Default for WebSurfaceCapabilities {
     }
 }
 
+/// Engine-owned file transfer. IDs are local to the producer, not the
+/// process. A destination is not evidence that a file finished writing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SurfaceDownloadEvent {
+    Started {
+        id: u64,
+        url: String,
+        suggested_filename: String,
+        destination_path: std::path::PathBuf,
+        total_bytes_expected: Option<u64>,
+    },
+    Progress {
+        id: u64,
+        bytes_received: u64,
+        total_bytes_expected: Option<u64>,
+    },
+    Finished {
+        id: u64,
+        destination_path: std::path::PathBuf,
+        error: Option<String>,
+    },
+    Cancelled {
+        id: u64,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WebSurfaceEvent {
     Navigation(NavigationEvent),
@@ -268,10 +294,7 @@ pub enum WebSurfaceEvent {
     },
     PermissionRequested(PermissionRequest),
     AuthenticationRequested(HttpAuthenticationChallenge),
-    DownloadRequested {
-        url: String,
-        suggested_name: Option<String>,
-    },
+    Download(SurfaceDownloadEvent),
     NewWindowRequested {
         url: String,
     },
@@ -296,6 +319,11 @@ pub enum WebSurfaceEvent {
         message: String,
     },
     WebMessage(WebMessage),
+    /// A dispatched find failed asynchronously, distinct from zero matches.
+    DocumentFindFailed {
+        query: DocumentFindQuery,
+        reason: String,
+    },
 }
 
 // ── Settings ───────────────────────────────────────────────────────────────

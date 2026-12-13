@@ -19,6 +19,8 @@
 //! - [`ProducerFactory`] — the host-side hook that owns the parts the engine
 //!   can't fabricate (parent HWND / NSView, wgpu device, fence handle) and
 //!   builds a concrete scrying producer per spawn.
+//! - On Windows, `webview2` adds owner-thread zoom, find and prompt deferrals
+//!   for hosts that retain the actual platform producer alongside the adapter.
 //!
 //! See `design_docs/mere_docs/implementation_strategy/2026-06-10_scrying_tile_plan.md`
 //! for the full integration plan. (Note: meerkat's shipped X1 host pool binds
@@ -31,6 +33,8 @@
 pub mod engine;
 pub mod producer;
 pub mod translation;
+#[cfg(windows)]
+pub mod webview2;
 
 pub use engine::{ProducerFactory, SCRYING_WEB_ENGINE_ID, ScryingTileEngine};
 pub use producer::ScryingProducer;
