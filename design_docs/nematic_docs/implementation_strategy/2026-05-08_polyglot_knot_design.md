@@ -1,6 +1,6 @@
 # Polyglot Knot Design — Protocol-Faithful Clip Composition
 
-## Native readers (2026-12-12, retirement ruled, implementation open)
+## Native readers (2026-12-13, retirement ruled, implementation open)
 
 `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` D4 and P5
 supersede the format below. Keep this record for its protocol semantics and
@@ -14,6 +14,11 @@ historical behavior. The May status applies to that implementation only.
   sandboxed evaluation from the old wrapper. Keep unknown blocks intact.
   A rendered block export such as `blocks_to_djot` cannot replace original
   source. Carry exact clip evidence with the retained revision.
+- Under the same plan's D7, expose selected interpretations as typed output
+  with reader identity, version, settings and exact input references. The
+  owner keeps the evidence. Reopen recorded output without rerunning the
+  reader's effects; a new evaluation is distinct. Ordinary preview caches
+  remain disposable and do not become assertions.
 - Test the actual native parsers and effect routes. Multiword fence headers
   such as `lua eval` and `include URL` are not recognized as those code
   blocks by the current Djot parser. Choose native representations with
