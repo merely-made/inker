@@ -12,10 +12,7 @@
 //! and surfaces inline links as separate `=> url label` lines after the
 //! paragraph, matching gemtext's link-line model.
 
-use super::{
-    Block, DocumentTrustState, EngineDocument, InlineSpan, TableAlignment, inline_text,
-    menu_fallback_blocks,
-};
+use super::{Block, EngineDocument, InlineSpan, TableAlignment, inline_text, menu_fallback_blocks};
 
 impl EngineDocument {
     /// Render the document as CommonMark.
@@ -39,84 +36,6 @@ impl EngineDocument {
             block.write_gemini(&mut out);
         }
         out
-    }
-
-    /// Render the document as a knot file (frontmatter + body).
-    ///
-    /// Frontmatter is written when the document has any of: a title,
-    /// `provenance.canonical_uri` / `fetched_at` / `source_label`, or a
-    /// non-`Unknown` trust state. The body is the same shape as
-    /// `to_markdown()` for structural blocks, with semantic variants
-    /// (`FeedHeader`, `FeedEntry`, `MetadataRow`, `Badge`) rendered as
-    /// fenced code blocks with their protocol language tag — so they
-    /// round-trip through `nematic::KnotEngine`'s polyglot fence
-    /// expansion without losing semantic intent.
-    ///
-    /// Round-trip: `parse → to_knot → parse → equivalent document` for
-    /// the document-level metadata + every structural and semantic block.
-    /// `note_kind` and `tags` MetadataRow blocks are NOT re-extracted
-    /// to frontmatter on re-render — they stay as MetadataRow blocks in
-    /// the body, preserving their content but shifting their storage
-    /// location. (Asymmetry by design; the reverse-extraction would be
-    /// fragile against user-authored MetadataRows that happen to use
-    /// `kind` / `tags` labels.)
-    pub fn to_knot(&self) -> String {
-        let mut out = String::new();
-        if self.has_frontmatter_content() {
-            self.write_knot_frontmatter(&mut out);
-        }
-        self.write_knot_body(&mut out);
-        out
-    }
-
-    /// Append the knot body (blocks only — no frontmatter) to `out`.
-    ///
-    /// Companion to [`Self::to_knot`] for callers that emit their own
-    /// frontmatter and just want the rendered block stream. Used by
-    /// `nematic::knot::build_clip_knot` so the clip-aware frontmatter
-    /// (which carries `note_kind` and other knot-format extensions
-    /// outside [`EngineDocument`]'s shape) isn't doubled by the
-    /// document-level frontmatter `to_knot` would otherwise emit.
-    pub fn write_knot_body(&self, out: &mut String) {
-        for block in &self.blocks {
-            block.write_knot(out);
-        }
-    }
-
-    /// True when [`Self::to_knot`] should emit a frontmatter block.
-    fn has_frontmatter_content(&self) -> bool {
-        self.title.is_some()
-            || self.provenance.canonical_uri.is_some()
-            || self.provenance.fetched_at.is_some()
-            || self.provenance.source_label.is_some()
-            || !matches!(self.trust, DocumentTrustState::Unknown)
-    }
-
-    fn write_knot_frontmatter(&self, out: &mut String) {
-        out.push_str("---\n");
-        if let Some(title) = &self.title {
-            out.push_str(&format!("title: {title}\n"));
-        }
-        if let Some(source) = &self.provenance.canonical_uri {
-            out.push_str(&format!("source: {source}\n"));
-        }
-        if let Some(captured) = &self.provenance.fetched_at {
-            out.push_str(&format!("captured: {captured}\n"));
-        }
-        if let Some(label) = &self.provenance.source_label {
-            out.push_str(&format!("source_label: {label}\n"));
-        }
-        let trust_str = match self.trust {
-            DocumentTrustState::Trusted => Some("trusted"),
-            DocumentTrustState::Tofu => Some("tofu"),
-            DocumentTrustState::Insecure => Some("insecure"),
-            DocumentTrustState::Broken => Some("broken"),
-            DocumentTrustState::Unknown => None,
-        };
-        if let Some(s) = trust_str {
-            out.push_str(&format!("trust: {s}\n"));
-        }
-        out.push_str("---\n\n");
     }
 }
 
@@ -189,109 +108,6 @@ fn write_markdown_table(
 }
 
 mod blocks;
-
-impl Block {
-    /// Knot-format renderer. Reuses `write_markdown` for structural blocks;
-    /// emits fenced code blocks with protocol language tags for the four
-    /// semantic block variants so they round-trip through
-    /// `nematic::KnotEngine`'s fence expansion.
-    fn write_knot(&self, out: &mut String) {
-        match self {
-            Self::Presented {
-                presentation,
-                block,
-            } => block.write_markdown(out, presentation.indent_level as usize),
-            Self::FeedHeader {
-                title,
-                subtitle,
-                summary,
-                source_url,
-            } => {
-                out.push_str("```feed-header\n");
-                out.push_str(&format!("title: {title}\n"));
-                if let Some(s) = subtitle {
-                    out.push_str(&format!("subtitle: {s}\n"));
-                }
-                if let Some(s) = summary {
-                    out.push_str(&format!("summary: {s}\n"));
-                }
-                if let Some(url) = source_url {
-                    out.push_str(&format!("source: {url}\n"));
-                }
-                out.push_str("```\n\n");
-            },
-            Self::FeedEntry {
-                title,
-                date,
-                summary,
-                article_url,
-                source_url,
-                ..
-            } => {
-                out.push_str("```feed-entry\n");
-                out.push_str(&format!("title: {title}\n"));
-                if let Some(d) = date {
-                    out.push_str(&format!("date: {d}\n"));
-                }
-                if let Some(s) = summary {
-                    out.push_str(&format!("summary: {s}\n"));
-                }
-                if let Some(url) = article_url {
-                    out.push_str(&format!("url: {url}\n"));
-                }
-                if let Some(url) = source_url {
-                    out.push_str(&format!("source: {url}\n"));
-                }
-                out.push_str("```\n\n");
-            },
-            Self::MetadataRow { label, value } => {
-                out.push_str("```metadata-row\n");
-                out.push_str(&format!("{label}: {value}\n"));
-                out.push_str("```\n\n");
-            },
-            Self::Badge { text } => {
-                out.push_str("```badge\n");
-                out.push_str(text);
-                if !text.ends_with('\n') {
-                    out.push('\n');
-                }
-                out.push_str("```\n\n");
-            },
-            // Recurse into containers so semantic blocks nested inside
-            // quotes / list items also serialise as fences.
-            Self::Quote { blocks } => {
-                let mut inner = String::new();
-                for block in blocks {
-                    block.write_knot(&mut inner);
-                }
-                for line in inner.lines() {
-                    out.push_str("> ");
-                    out.push_str(line);
-                    out.push('\n');
-                }
-                out.push('\n');
-            },
-            Self::List { ordered, items } => {
-                for (i, item) in items.iter().enumerate() {
-                    if *ordered {
-                        out.push_str(&format!("{}. ", i + 1));
-                    } else {
-                        out.push_str("- ");
-                    }
-                    let mut inner = String::new();
-                    for block in item {
-                        block.write_knot(&mut inner);
-                    }
-                    out.push_str(inner.trim_end());
-                    out.push('\n');
-                }
-                out.push('\n');
-            },
-            // For everything else, knot output and markdown output match.
-            other => other.write_markdown(out, 0),
-        }
-    }
-}
 
 fn write_inline_markdown(spans: &[InlineSpan], out: &mut String) {
     for span in spans {

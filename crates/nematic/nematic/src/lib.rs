@@ -7,7 +7,7 @@
 //! # Nematic
 //!
 //! Portable smolweb engine for the [`mere`](https://crates.io/crates/mere)
-//! browser. It lowers Gemini, Gopher, Markdown, RSS/Atom, knot notes, and
+//! browser. It lowers Gemini, Gopher, Markdown, Djot, RSS/Atom, and
 //! other lightweight formats into portable [`inker::EngineDocument`] values.
 //!
 //! The name *nematic* is borrowed from liquid-crystal physics: a nematic
@@ -29,7 +29,7 @@
 //! - [`TextEngine`] — plain text with paragraph splitting
 //! - [`FileEngine`] — extension-based dispatch for `file://` content
 //! - [`FingerEngine`] — RFC 1288 finger protocol responses
-//! - [`KnotEngine`] — Mere's native note / clip format (frontmatter + markdown)
+//! - [`DjotEngine`] — native Djot
 //! - [`ScrollEngine`] — Scroll smolweb body (gemtext or markdown)
 //! - [`SpartanEngine`] — Spartan smolweb body (gemtext or markdown)
 //! - [`TitanEngine`] — Titan response body (gemtext; upload is transport-side)
@@ -62,6 +62,7 @@ pub mod knot;
 pub mod markdown;
 pub mod micron;
 pub mod misfin;
+pub mod native_directives;
 pub mod nex;
 pub mod scroll;
 pub mod spartan;
@@ -76,11 +77,7 @@ pub use gopher::{ENGINE_ID as ENGINE_GOPHER, GopherEngine};
 pub use guppy::{ENGINE_ID as ENGINE_GUPPY, GuppyEngine};
 #[cfg(feature = "html-fragment")]
 pub use html::{ENGINE_ID as ENGINE_HTML, HtmlFragmentEngine};
-pub use knot::{ENGINE_ID as ENGINE_KNOT, KnotEngine};
-// The djot-bodied knot engine (design doc §10). Registered in `engines()` below; it shares the
-// `text/x-knot` content-type with `KnotEngine`, and routing resolves that content-type to this
-// djot engine as the default knot grammar.
-pub use knot::djot::{DjotKnotEngine, ENGINE_ID as ENGINE_KNOT_DJOT};
+pub use knot::djot::{DjotKnotEngine, DjotKnotEngine as DjotEngine, ENGINE_ID as ENGINE_DJOT};
 pub use markdown::{ENGINE_ID as ENGINE_MARKDOWN, MarkdownEngine};
 pub use micron::{ENGINE_ID as ENGINE_MICRON_SUBSET, MicronSubsetEngine};
 pub use micron::{ENGINE_MICRON, MicronEngine};
@@ -107,8 +104,7 @@ pub fn engines() -> Vec<Box<dyn Engine>> {
         Box::new(TextEngine::new()),
         Box::new(FileEngine::new()),
         Box::new(FingerEngine::new()),
-        Box::new(KnotEngine::new()),
-        Box::new(DjotKnotEngine::new()),
+        Box::new(DjotEngine::new()),
         Box::new(ScrollEngine::new()),
         Box::new(SpartanEngine::new()),
         Box::new(TitanEngine::new()),
@@ -160,8 +156,7 @@ mod tests {
             ENGINE_GEMTEXT,
             ENGINE_GOPHER,
             ENGINE_GUPPY,
-            ENGINE_KNOT,
-            ENGINE_KNOT_DJOT,
+            ENGINE_DJOT,
             ENGINE_MARKDOWN,
             ENGINE_MICRON_SUBSET,
             ENGINE_MICRON,
@@ -223,7 +218,6 @@ mod tests {
             ENGINE_TEXT,
             ENGINE_FILE,
             ENGINE_FINGER,
-            ENGINE_KNOT,
             ENGINE_SCROLL,
             ENGINE_MISFIN,
             ENGINE_GUPPY,

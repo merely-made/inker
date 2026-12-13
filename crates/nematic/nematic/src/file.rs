@@ -19,7 +19,7 @@
 use inker::{DocumentProvenance, Engine, EngineDocument, EngineError, EngineInput};
 
 use crate::{
-    FeedEngine, GemtextEngine, GopherEngine, KnotEngine, MarkdownEngine, MicronEngine, TextEngine,
+    DjotEngine, FeedEngine, GemtextEngine, GopherEngine, MarkdownEngine, MicronEngine, TextEngine,
 };
 
 /// Stable engine identifier.
@@ -33,7 +33,7 @@ pub struct FileEngine {
     micron: MicronEngine,
     gopher: GopherEngine,
     feed: FeedEngine,
-    knot: KnotEngine,
+    djot: DjotEngine,
     text: TextEngine,
 }
 
@@ -45,7 +45,7 @@ impl FileEngine {
             micron: MicronEngine::new(),
             gopher: GopherEngine::new(),
             feed: FeedEngine::new(),
-            knot: KnotEngine::new(),
+            djot: DjotEngine::new(),
             text: TextEngine::new(),
         }
     }
@@ -57,7 +57,7 @@ impl FileEngine {
             Some("mu") | Some("micron") => &self.micron,
             Some("gophermap") | Some("goph") => &self.gopher,
             Some("xml") | Some("rss") | Some("atom") => &self.feed,
-            Some("knot") => &self.knot,
+            Some("djot") => &self.djot,
             _ => &self.text,
         }
     }
@@ -75,6 +75,11 @@ impl Engine for FileEngine {
     }
 
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
+        if inker::engine::is_retired_knot_format(&input.address, input.content_type.as_deref()) {
+            return Err(EngineError::Unsupported(
+                inker::engine::RETIRED_KNOT_FORMAT.into(),
+            ));
+        }
         let mut doc = self.pick(&input.address).render(input)?;
         // The inner engine sets provenance to its own ID (markdown, gemtext,
         // etc.). Tag the file engine as the *outer* source so consumers can
@@ -139,6 +144,29 @@ mod tests {
         let doc = render("file:///home/user/notes.md", "# Hello\n\ntext");
         assert_eq!(doc.title.as_deref(), Some("Hello"));
         assert_eq!(doc.content_type, "text/markdown");
+    }
+
+    #[test]
+    fn native_file_routes_and_retired_names_are_distinct() {
+        let frontmatter = "---\ntitle: Author metadata\n---\n\n# Heading\n";
+        assert_eq!(
+            render("file:///notes.md", frontmatter).content_type,
+            "text/markdown"
+        );
+        assert_eq!(
+            render("file:///notes.djot", "# Heading\n").content_type,
+            "text/djot"
+        );
+        let file = FileEngine::new();
+        let old_name = EngineInput::new("file:///notes.KNOT?open#here", frontmatter);
+        let mut old_media = EngineInput::new("file:///notes.md", frontmatter);
+        old_media.content_type = Some("Text/Vnd.Knot; charset=UTF-8".into());
+        for input in [old_name, old_media] {
+            assert_eq!(
+                file.render(&input).unwrap_err(),
+                EngineError::Unsupported(inker::engine::RETIRED_KNOT_FORMAT.into())
+            );
+        }
     }
 
     #[test]

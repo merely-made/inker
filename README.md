@@ -3,7 +3,7 @@
 Inker turns an address into a document a host can show. It selects the engine
 for a resource and orchestrates it, runs the reader and smolweb lanes, lays the
 result out on the document canvas, renders the smolweb (Gemini, Gopher,
-Markdown, feeds, the knot note format) and lexes text for highlighting. It
+Markdown, Djot, feeds) and lexes text for highlighting. It
 emits a document, a predicate-bearing link or a JSON-LD block with its base
 address; Mere's engine consumes the RDF and the host decides what to keep.
 

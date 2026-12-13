@@ -74,6 +74,34 @@ impl fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
+pub const RETIRED_KNOT_FORMAT: &str =
+    "The .knot file format is retired. Open a native Djot or Markdown file instead.";
+
+/// Detect an explicit legacy name or MIME declaration, not a body heuristic.
+pub fn is_retired_knot_format(address: &str, content_type: Option<&str>) -> bool {
+    let path = address.split(['?', '#']).next().unwrap_or(address);
+    let path = path
+        .split_once("://")
+        .map(|(_, address)| address.find('/').map_or("", |index| &address[index..]))
+        .unwrap_or(path);
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let mime = content_type
+        .and_then(|value| value.split(';').next())
+        .unwrap_or_default()
+        .trim();
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("knot"))
+        || [
+            "text/x-knot",
+            "text/vnd.knot",
+            "application/x-knot",
+            "text/knot",
+            "application/vnd.knot",
+        ]
+        .iter()
+        .any(|retired| mime.eq_ignore_ascii_case(retired))
+}
+
 /// Concrete content engine: parses raw bytes into a portable
 /// [`EngineDocument`].
 pub trait Engine: Send + Sync {
@@ -138,6 +166,9 @@ impl EngineRegistry {
         decision: &EngineRouteDecision,
         input: &EngineInput,
     ) -> Result<EngineDocument, EngineError> {
+        if is_retired_knot_format(&input.address, input.content_type.as_deref()) {
+            return Err(EngineError::Unsupported(RETIRED_KNOT_FORMAT.into()));
+        }
         let engine = self.engine(&decision.engine_id).ok_or_else(|| {
             tracing::warn!(
                 engine_id = %decision.engine_id,

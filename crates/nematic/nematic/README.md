@@ -1,7 +1,7 @@
 # nematic
 
 `nematic` is the portable smolweb and lightweight-document engine family for
-Genet and its hosts. Its fifteen engines lower protocol and authored formats
+Genet and its hosts. Its engines lower protocol and authored formats
 into Inker's `EngineDocument` model for stored, authored, and worker-shippable
 content. Cambium-native projections over Errand's protocol ASTs live
 separately in `cambium`'s `nematic` feature.
@@ -31,7 +31,7 @@ tries to align the molecules and let the light through.
 ## Engines
 
 Fifteen concrete `inker::Engine` implementations, each spec-faithful to its
-source format. Use [`engines()`](src/lib.rs) to register all fifteen in one
+source format. Use [`engines()`](src/lib.rs) to register all default engines in one
 call.
 
 | Engine | ID | Module | Notes |
@@ -43,8 +43,7 @@ call.
 | Text | `nematic.text` | [`text`](src/text.rs) | Plain text with paragraph splitting |
 | File | `nematic.file` | [`file`](src/file.rs) | Extension-based dispatch for `file://` content (`.md`/`.gmi`/`.gophermap`/`.xml`/`.knot`/…) |
 | Finger | `nematic.finger` | [`finger`](src/finger.rs) | RFC 1288 finger responses; tags `text/x-finger` |
-| Knot | `nematic.knot` | [`knot`](src/knot.rs) | Mere's native note / clip format (frontmatter + polyglot markdown) |
-| Djot Knot | `nematic.knot-djot` | [`knot::djot`](src/knot/djot.rs) | Djot-bodied variant of the knot note format |
+| Djot | `nematic.djot` | [Djot reader](src/knot/djot.rs) | Native Djot |
 | Scroll | `nematic.scroll` | [`scroll`](src/scroll.rs) | scroll.mozz.us body engine; delegates to gemtext or markdown by content-type |
 | Spartan | `nematic.spartan` | [`spartan`](src/spartan.rs) | Spartan response bodies with gemtext or Markdown lowering |
 | Titan | `nematic.titan` | [`titan`](src/titan.rs) | Titan response bodies; upload remains transport-side |
@@ -56,72 +55,13 @@ All engines populate `EngineDocument.provenance` with their own engine ID
 and the request address; trust state defaults to `Unknown` (the host
 overrides after transport verification).
 
-## Knot: the native note / clip format
+## Native authoring
 
-**Knot** (`nematic.knot`) is Mere's polyglot note format and the load-bearing
-output of the clip workflow. A knot body is CommonMark with fenced code
-blocks whose language tag dispatches to a real engine:
-
-```text
----
-title: Mixed Clip
-source: https://blog.test/article
-captured: 2026-05-08T14:23:00Z
-trust: tofu
-note_kind: clip
-tags: [research, semantics]
----
-
-User prose with [[wikilinks]] and #hashtags.
-
-` ` `gemtext
-=> gemini://capsule.test/ a capsule
-* a bullet
-` ` `
-
-` ` `feed-entry
-title: Linked article
-url: https://blog.test/post
-date: 2026-05-08
-` ` `
-
-` ` `gopher
-0README<TAB>/readme.txt<TAB>example.org<TAB>70
-` ` `
-```
-
-- **Frontmatter** (YAML subset) populates `provenance` (`source`,
-  `captured`, `source_label`), `trust` state, and emits `note_kind` /
-  `tags` as `MetadataRow` blocks.
-- **Fenced protocol blocks** (`gemtext`, `gopher`, `nex`, `feed-entry`,
-  `feed-header`, `metadata-row`, `badge`) are expanded into real semantic
-  blocks by `nematic::knot::expand`. Unknown languages (e.g. `python`,
-  `rust`) pass through as code blocks unchanged.
-- **Wikilinks** `[[name]]` rewrite to `mere://node/<slug>` (slug is
-  lowercased, whitespace → `-`); display text preserves the original.
-- **Hashtags** `#tag` at word boundaries are extracted from paragraph text
-  and emitted as `Badge` sibling blocks (so search / intelligence layers
-  see them as semantic markers).
-- **`build_clip_knot(blocks, provenance, trust, note_kind)`** assembles a
-  ready-to-save `.knot` string from selected blocks plus the source's
-  provenance. The host's clip gesture wires up to this once the clip UI
-  lands.
-- **`build_clip_knot_with_block_provenance(...)`** is the multi-source
-  variant: takes an additional `inker::BlockProvenanceMap` sidecar and
-  emits a `block_sources: ["<index>|<uri>[|<anchor>]", ...]` frontmatter
-  list for blocks whose source differs from the document. Use this when
-  composing a clip from heterogeneous sources (federated feed merge,
-  citation overlay, multi-tab clip). Round-trip restoration through
-  `KnotEngine` is gated on a concrete consumer; the producer side
-  documents the shape so downstream readers can parse it directly.
-- **Round-trip**: `EngineDocument::to_knot()` (in `inker`) re-emits semantic
-  blocks as fenced code blocks with their language tag, so a parsed knot
-  serialises back into an equivalent knot.
-
-See [`design_docs/nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md`](../../design_docs/nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md)
-for the full design.
-
-[`pulldown-cmark`]: https://crates.io/crates/pulldown-cmark
+Djot (`.djot`, `text/djot`) and Markdown (`.md`, `text/markdown`) have separate
+readers. Nematic explicitly refuses retired `.knot` filenames and MIME types.
+A Markdown document with author-written frontmatter remains a Markdown file.
+Nematic renders a document view; applications save and export the exact native
+source rather than reserializing this view.
 
 ## How it relates to other workspace crates
 

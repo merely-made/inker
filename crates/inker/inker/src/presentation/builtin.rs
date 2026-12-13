@@ -57,10 +57,7 @@ pub fn default_declarations() -> Vec<PresentationDeclaration> {
             "application/feed+xml",
             "application/feed+json",
         ]),
-        // djot is the default knot grammar (knot design doc §10.5 Phase 5); the
-        // CommonMark `nematic.knot` engine stays available by explicit pin for
-        // import and compatibility.
-        reader(ENGINE_NEMATIC_KNOT_DJOT).content_types(["text/x-knot", "application/x-knot"]),
+        reader(ENGINE_NEMATIC_DJOT).content_types(["text/djot"]),
     ]
 }
 

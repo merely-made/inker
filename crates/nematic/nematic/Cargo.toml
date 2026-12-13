@@ -13,7 +13,7 @@ license = "MPL-2.0"
 # mere's workspace repository is this crate's home, where genet's pointed
 # at upstream servo, which is why these lines were spelled out before.
 repository.workspace = true
-description = "Portable smolweb rendering engine — Gemini, Gopher, Markdown, feeds, and the knot note format, lowered to the inker document model."
+description = "Portable smolweb rendering engine — Gemini, Gopher, Markdown, Djot, and feeds, lowered to the inker document model."
 documentation = "https://docs.rs/nematic"
 readme = "README.md"
 keywords = ["smolweb", "gemini", "gopher", "rendering", "engine"]
@@ -39,12 +39,7 @@ genet-static-dom = { workspace = true, optional = true }
 # 2026-07-10 adoption); nematic owns only the AST -> block lowering.
 errand = { workspace = true }
 pulldown-cmark = { version = "0.13", default-features = false }
-# Djot pull-parser. Djot is THE knot grammar, not a proof-of-concept: the
-# design doc's §10.5 migration finished on 2026-05-31 and `text/x-knot` routes
-# to `nematic.knot-djot` by default. pulldown-cmark below is not a leftover of
-# that migration; it serves foreign markdown and the pinned `nematic.knot`
-# compat engine, which the design doc deliberately keeps ("preserves 'paste
-# anything' for import while djot is the native author format").
+# Djot pull-parser for the native Djot reader.
 jotdown = "0.10"
 # Resolves a feed entry's relative links against its article URL.
 url = "2.5"

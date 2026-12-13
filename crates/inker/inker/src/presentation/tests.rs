@@ -107,10 +107,7 @@ fn handwritten_policy() -> EngineRoutePolicy {
                 ],
                 ENGINE_NEMATIC_FEED,
             ),
-            content(
-                &["text/x-knot", "application/x-knot"],
-                ENGINE_NEMATIC_KNOT_DJOT,
-            ),
+            content(&["text/djot"], ENGINE_NEMATIC_DJOT),
             content(&["text/html", "application/xhtml+xml"], ENGINE_GENET_WEB),
             content(&["application/gopher-menu"], ENGINE_NEMATIC_GOPHER),
             content(&["text/x-finger"], ENGINE_NEMATIC_FINGER),

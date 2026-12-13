@@ -199,7 +199,7 @@ pub struct EvalOutcome {
 /// Parse an eval fence's info string: `<lang> eval` (the ` eval ` opt-in).
 /// Returns the language; `None` for a plain `<lang>` sample or anything else.
 pub fn parse_eval(language: &str) -> Option<&str> {
-    let mut tokens = language.split_whitespace();
+    let mut tokens = language.split_ascii_whitespace();
     let lang = tokens.next()?;
     match tokens.next() {
         Some("eval") if tokens.next().is_none() => Some(lang),
@@ -213,7 +213,7 @@ fn content_type_for(format: &str) -> &str {
     match format {
         "gemtext" | "gemini" => "text/gemini",
         "markdown" | "md" => "text/markdown",
-        "djot" | "knot" => "text/x-knot",
+        "djot" => "text/djot",
         other => other,
     }
 }

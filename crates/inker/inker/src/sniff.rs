@@ -77,17 +77,6 @@ fn sniff_structured(bytes: &[u8]) -> Option<&'static str> {
     if has_atom_or_rss_root(trimmed) {
         return Some("application/atom+xml");
     }
-    if trimmed.starts_with(b"---\n") || trimmed.starts_with(b"---\r\n") {
-        // YAML-frontmatter prelude — Mere's knot format. Markdown files
-        // can also start with `---` (CommonMark thematic break) but a
-        // bare rule isn't followed by `---` again on a later line; the
-        // knot opener is followed by key/value lines and a closing
-        // `---`. Cheap check: require at least one `:` before the
-        // closing `---` within the sniff window.
-        if looks_like_knot_frontmatter(trimmed) {
-            return Some("text/x-knot");
-        }
-    }
     None
 }
 
@@ -147,27 +136,6 @@ fn has_atom_or_rss_root(trimmed: &[u8]) -> bool {
     // often have an XML decl or comments before the root element.
     let s = std::str::from_utf8(trimmed).unwrap_or("");
     s.contains("<feed") || s.contains("<rss") || s.contains("<rdf:RDF")
-}
-
-fn looks_like_knot_frontmatter(trimmed: &[u8]) -> bool {
-    let s = match std::str::from_utf8(trimmed) {
-        Ok(s) => s,
-        Err(_) => return false,
-    };
-    // First line is `---`. Look for at least one `key: value` line and
-    // a closing `---` within the sniff window.
-    let mut lines = s.lines();
-    let _opener = lines.next();
-    let mut saw_kv = false;
-    for line in lines {
-        if line == "---" {
-            return saw_kv;
-        }
-        if !saw_kv && line.contains(':') {
-            saw_kv = true;
-        }
-    }
-    false
 }
 
 fn has_markdown_marker(trimmed: &[u8]) -> bool {
@@ -276,17 +244,9 @@ mod tests {
     }
 
     #[test]
-    fn knot_frontmatter_is_detected() {
-        let knot = b"---\ntitle: Hello\nsource: file:///x\n---\n\n# Body\n";
-        assert_eq!(sniff_content_type(knot), Some("text/x-knot"));
-    }
-
-    #[test]
-    fn frontmatter_without_closing_does_not_claim_knot() {
-        // Three dashes alone is a markdown thematic break, not a knot
-        // file.
-        let md = b"---\n# Just a heading after a rule\n";
-        assert_ne!(sniff_content_type(md), Some("text/x-knot"));
+    fn frontmatter_is_not_a_format_signature() {
+        let md = b"---\ntitle: Hello\nsource: file:///x\n---\n\n# Body\n";
+        assert_eq!(sniff_content_type(md), Some("text/markdown"));
     }
 
     #[test]

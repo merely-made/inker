@@ -95,14 +95,14 @@ pub struct TranscludeOutcome {
     pub provenance: BlockProvenanceMap,
 }
 
-/// Parse an include fence's info string: `include <url>` (anything after
-/// the URL is reserved). Returns the URL.
+/// Parse an include fence's normalized info string: `include <url>`.
 pub fn parse_include(language: &str) -> Option<&str> {
-    let mut tokens = language.split_whitespace();
+    let mut tokens = language.split_ascii_whitespace();
     if tokens.next()? != "include" {
         return None;
     }
-    tokens.next()
+    let target = tokens.next()?;
+    tokens.next().is_none().then_some(target)
 }
 
 fn scheme_of(url: &str) -> Option<&str> {

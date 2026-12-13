@@ -20,10 +20,7 @@
 //!   ingest (§10.5 Phase 4) turns into a kernel `Semantic` edge;
 //! - headings / paragraphs / code blocks map structurally.
 //!
-//! Frontmatter is shared with the CommonMark [`super::KnotEngine`] via
-//! `super::apply_frontmatter`, so a djot knot and a CommonMark knot carry
-//! identical note semantics. The [`blocks_to_djot`] serializer round-trips the
-//! recognized block vocabulary. Parser: `jotdown` (the Rust djot pull-parser).
+//! The parser is jotdown and the source is ordinary Djot.
 
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, Engine, EngineDocument,
@@ -59,7 +56,8 @@ pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDi
     // separately.
     let mut pending = PendingAttrs::default();
 
-    for event in Parser::new(body) {
+    let mut directives = crate::native_directives::djot(body).into_iter().peekable();
+    for (event, span) in Parser::new(body).into_offset_iter() {
         match event {
             Event::Attributes(attrs) => {
                 pending.title = attrs.get_value("title").map(|v| v.to_string());
@@ -123,7 +121,20 @@ pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDi
                 }
             },
             Event::Start(Container::CodeBlock { language }, _) => {
-                code_language = Some(language.to_string());
+                code_language = Some(
+                    if directives
+                        .peek()
+                        .is_some_and(|d| d.source.start == span.start)
+                    {
+                        directives
+                            .next()
+                            .expect("checked directive")
+                            .kind
+                            .code_info()
+                    } else {
+                        language.to_string()
+                    },
+                );
                 inline.clear();
             },
             Event::End(Container::CodeBlock { .. }) => {
@@ -380,15 +391,9 @@ fn validate_div(ctx: &DivCtx) -> Option<DocumentDiagnostic> {
         })
 }
 
-/// Stable engine identifier for the experimental djot knot engine.
-pub const ENGINE_ID: &str = "nematic.knot-djot";
+/// Stable engine identifier for native Djot.
+pub const ENGINE_ID: &str = inker::routing::ENGINE_NEMATIC_DJOT;
 
-/// Experimental knot engine whose body grammar is **djot** rather than
-/// CommonMark (design doc §10). Frontmatter handling (title / provenance /
-/// trust / `note_kind` / `tags`) is shared with the shipped [`super::KnotEngine`]
-/// via `super::apply_frontmatter`, so a djot knot and a CommonMark knot carry
-/// identical note semantics. Not registered in `engines()` (it shares the
-/// `text/x-knot` content-type), so a host routes to it by [`ENGINE_ID`].
 pub struct DjotKnotEngine;
 
 impl DjotKnotEngine {
@@ -409,34 +414,29 @@ impl Engine for DjotKnotEngine {
     }
 
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
-        let (frontmatter, body) = super::split_frontmatter(&input.body);
-        let (mut blocks, diagnostics) = parse_djot_knot_body_validated(body);
-        // Parity with the CommonMark knot: expand protocol-tagged code fences
-        // (gemtext / gopher / nex / feed-entry / …) into real blocks, then
-        // rewrite `[[wikilinks]]` and `#hashtags`. Both passes are engine-agnostic
-        // (they walk `Block`s), so the djot body gains the same semantics
-        // and CommonMark-style fenced knots still work under the djot default.
-        super::expand::expand_fenced_blocks(&mut blocks);
+        if inker::engine::is_retired_knot_format(&input.address, input.content_type.as_deref()) {
+            return Err(EngineError::Unsupported(
+                inker::engine::RETIRED_KNOT_FORMAT.into(),
+            ));
+        }
+        let (mut blocks, diagnostics) = parse_djot_knot_body_validated(&input.body);
+        super::expand::project_guests(&mut blocks);
         super::expand::rewrite_inline_extensions(&mut blocks);
-        let mut doc = EngineDocument {
+        let title = blocks.iter().find_map(|block| match block {
+            Block::Heading { level: 1, spans } => Some(inline_text(spans)),
+            _ => None,
+        });
+        Ok(EngineDocument {
             address: input.address.clone(),
-            title: None,
-            content_type: "text/x-knot".to_string(),
+            title,
+            content_type: "text/djot".into(),
             lang: None,
-            provenance: DocumentProvenance::default(),
-            trust: DocumentTrustState::default(),
+            provenance: DocumentProvenance::for_engine(ENGINE_ID, &input.address),
+            trust: DocumentTrustState::Unknown,
             diagnostics,
             navigation: Default::default(),
             blocks,
-        };
-        super::apply_frontmatter(
-            &mut doc,
-            &frontmatter,
-            ENGINE_ID,
-            &input.address,
-            input.content_type.as_deref(),
-        );
-        Ok(doc)
+        })
     }
 }
 

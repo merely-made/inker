@@ -4,13 +4,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Polyglot fence expansion + inline parsers + clip-knot builder.
+//! Explicit native guest projections and inline note readings.
 //!
-//! After the markdown engine produces an [`EngineDocument`] from a knot
-//! body, [`expand_fenced_blocks`] walks the block list (recursing into
-//! quotes and lists) and replaces any `CodeBlock` whose `language` is a
-//! recognised protocol with the blocks that protocol's engine would
-//! produce from the fence content.
+//! A declaration may ask for a pure protocol projection of its own fenced
+//! source. Ordinary language-labelled code examples remain code blocks.
 //!
 //! See `design_docs/nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md`.
 
@@ -20,39 +17,24 @@ use inker::{Block, Engine, EngineInput, InlineSpan};
 
 use crate::{GemtextEngine, GopherEngine, NexEngine};
 
-/// Walk `blocks`, expanding any fenced code block whose language tag is a
-/// known protocol into real semantic blocks. Unknown languages pass
-/// through unchanged.
-pub(super) fn expand_fenced_blocks(blocks: &mut Vec<Block>) {
+/// Project explicit protocol guests. Unknown guest languages and code examples
+/// remain editable native source without a projected interpretation.
+pub(crate) fn project_guests(blocks: &mut Vec<Block>) {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for block in mem::take(blocks) {
         match block {
             Block::CodeBlock {
                 language: Some(lang),
                 text,
-            } => match expand_fenced(&lang, &text) {
+            } => match lang
+                .strip_suffix(" guest")
+                .and_then(|language| expand_fenced(language, &text))
+            {
                 Some(expanded) => out.extend(expanded),
                 None => out.push(Block::CodeBlock {
                     language: Some(lang),
                     text,
                 }),
-            },
-            Block::Quote { mut blocks } => {
-                expand_fenced_blocks(&mut blocks);
-                out.push(Block::Quote { blocks });
-            },
-            Block::List { ordered, items } => {
-                let expanded_items = items
-                    .into_iter()
-                    .map(|mut item| {
-                        expand_fenced_blocks(&mut item);
-                        item
-                    })
-                    .collect();
-                out.push(Block::List {
-                    ordered,
-                    items: expanded_items,
-                });
             },
             other => out.push(other),
         }
@@ -423,31 +405,4 @@ fn is_hashtag_boundary(byte: u8) -> bool {
 
 fn is_hashtag_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-}
-
-// =============================================================================
-// build_clip_knot — assemble a knot file from raw blocks + provenance
-// =============================================================================
-
-mod build;
-pub use build::{build_clip_knot, build_clip_knot_with_block_provenance};
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn inline_expansion_walks_unicode_on_character_boundaries() {
-        let mut out = Vec::new();
-        expand_text("First 仮名 [[Target]]", &mut out, None);
-
-        assert!(matches!(
-            out.as_slice(),
-            [
-                InlineSpan::Text(prefix),
-                InlineSpan::Link { spans, .. }
-            ] if prefix == "First 仮名 "
-                && matches!(spans.as_slice(), [InlineSpan::Text(label)] if label == "Target")
-        ));
-    }
 }

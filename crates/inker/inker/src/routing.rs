@@ -19,6 +19,8 @@ pub use ids::{NodeKey, RouteViewId};
 // `inker::routing::ENGINE_*` path resolves unchanged.
 pub use document_session_api::engine_ids::*;
 
+pub const ENGINE_NEMATIC_DJOT: &str = "nematic.djot";
+
 /// Opaque engine-output target key (`node:<idx>` / `view:<uuid>` /
 /// `route:...`), minted by [`surface_target_for`]. Inlined from the retired
 /// `verso-core` (its sole external export; verso is reborn as the flip seam,
@@ -124,6 +126,17 @@ impl EngineRoutePolicy {
         is_available: impl Fn(&str) -> bool,
     ) -> EngineRouteDecision {
         let scheme = address_scheme(&request.address);
+
+        if crate::engine::is_retired_knot_format(&request.address, request.content_type.as_deref())
+        {
+            return EngineRouteDecision {
+                engine_id: ENGINE_NEMATIC_FILE.to_string(),
+                surface_contract: SurfaceContract {
+                    target: surface_target_for_request(request, scheme),
+                    mode: SurfaceContractMode::CompositedTexture,
+                },
+            };
+        }
 
         // 1. Pinned engine wins over everything else when available. This is
         //    the most explicit user signal ("this node always uses X").

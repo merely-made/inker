@@ -124,10 +124,34 @@ pub(super) fn emit_block(block: &Block, out: &mut String) {
             out.push_str(":::\n");
         },
         Block::CodeBlock { language, text } => {
-            out.push_str("```");
-            if let Some(lang) = language {
-                out.push_str(lang);
+            let mut fence_language = language.as_deref().unwrap_or_default();
+            if let Some(kind) = crate::native_directives::markdown_fence(fence_language) {
+                use crate::native_directives::NativeDirectiveKind;
+                match kind {
+                    NativeDirectiveKind::Include { target } => {
+                        out.push_str("{include=\"");
+                        out.push_str(&target.replace('\\', "\\\\").replace('"', "\\\""));
+                        out.push_str("\"}\n");
+                        fence_language = "";
+                    },
+                    NativeDirectiveKind::Evaluate { .. } => {
+                        out.push_str("{eval=\"true\"}\n");
+                        fence_language = fence_language
+                            .split_ascii_whitespace()
+                            .next()
+                            .unwrap_or_default();
+                    },
+                    NativeDirectiveKind::Guest { .. } => {
+                        out.push_str("{guest=\"true\"}\n");
+                        fence_language = fence_language
+                            .split_ascii_whitespace()
+                            .next()
+                            .unwrap_or_default();
+                    },
+                }
             }
+            out.push_str("```");
+            out.push_str(fence_language);
             out.push('\n');
             out.push_str(text);
             if !text.ends_with('\n') {

@@ -30,14 +30,26 @@ historical behavior. The May status applies to that implementation only.
   lookups require explicit selection; incidental previews, inference and
   suggestions remain local. Verify that retention never initiates a fetch
   or execution and reopening cannot refresh a prior verdict.
-- Test the actual native parsers and effect routes. Multiword fence headers
-  such as `lua eval` and `include URL` are not recognized as those code
-  blocks by the current Djot parser. Choose native representations with
-  the editor and host. D15 settles where intent lives: in each native file.
+- Test the actual native parsers and effect routes. Djot attributes declare
+  `{include="URL"}` before an unlabelled fence and `{eval="true"}` or
+  `{guest="true"}` before a language-tagged fence. Markdown uses the info
+  strings `include URL`, `lua eval` and `lua guest` (replace `lua` with the
+  intended language). Ordinary language fences stay examples. D15 settles
+  where intent lives: in each native file.
   Parse into a common inert request with kind, language or target, source
   range and authored fallback. A private binding cannot be the only way to
   recover that request. Dispatch on parsed structure and permission, never
-  solely on the filename. Exact spellings remain open.
+  solely on the filename.
+
+### Decisions
+
+**polyglot-knot-design D1 (2026-12-13): Native per format.** Mark chose
+“Djot attributes like {eval="true"} on a lua fence, Markdown info like lua eval.
+Both retain language highlighting; plain lua stays inert.” Outcome: applies
+Mere document-checkpoints D15. A plain reader displays the authored fallback
+and does not inherit any permissions.
+
+Links: area Nematic · draws on mere:document-checkpoints D15 · summary Djot block attributes and Markdown fence info carry explicit native intent.
 
 **Done when:** both formats preserve source, ordinary examples stay inert,
 authorized includes and evaluations produce the expected blocks, and denied

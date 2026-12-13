@@ -6,11 +6,11 @@
 
 //! illume: a portable text lexer and syntax highlighter for the Mere browser.
 //!
-//! The editor pipe, host-agnostic and toolkit-free. It reads `.knot` source text
+//! The editor pipe, host-agnostic and toolkit-free. It reads native Djot source text
 //! and produces the `(range, kind)` highlight channel the edit surface paints,
 //! plus the inner-language injection registry. This is the *editor* pipe in the
 //! plan's two-parser split: it colors and (later) navigates the source. It is
-//! separate from the *meaning* pipe (nematic's `DjotKnotEngine`: text →
+//! separate from the *meaning* pipe (nematic's `DjotEngine`: text →
 //! `Block`), and both read the same bytes. The source text is always the
 //! single source of truth; nothing here mutates it.
 //!

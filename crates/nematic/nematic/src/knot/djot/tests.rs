@@ -94,24 +94,18 @@ fn recognized_div_with_required_attrs_has_no_diagnostics() {
 }
 
 #[test]
-fn djot_engine_expands_protocol_fences_for_parity() {
+fn djot_engine_projects_only_explicit_protocol_guests() {
     let input = EngineInput {
         address: "knot:test".to_string(),
-        body: "---\ntitle: T\n---\n\n```gemtext\n=> gemini://x/ a link\n```\n".to_string(),
+        body: "```gemtext\n=> gemini://sample/ A code example\n```\n\n{guest=\"true\"}\n```gemtext\n=> gemini://x/ a link\n```\n".to_string(),
         content_type: None,
     };
     let doc = DjotKnotEngine::new().render(&input).unwrap();
-    // The gemtext fence expanded into real blocks (the gemini link), so no
-    // raw gemtext code block remains — parity with the CommonMark knot.
-    assert!(!doc.blocks.iter().any(|b| matches!(
+    assert!(doc.blocks.iter().any(|b| matches!(
         b,
         Block::CodeBlock { language, .. } if language.as_deref() == Some("gemtext")
     )));
-    assert!(
-        doc.outgoing_links()
-            .iter()
-            .any(|u| u.contains("gemini://x/"))
-    );
+    assert_eq!(doc.outgoing_links(), ["gemini://x/"]);
 }
 
 #[test]
@@ -130,28 +124,12 @@ fn round_trip_preserves_semantic_blocks() {
 }
 
 #[test]
-fn djot_engine_renders_frontmatter_and_body() {
-    let input = EngineInput {
-        address: "knot:test".to_string(),
-        body: "---\ntitle: My Note\ntrust: tofu\nnote_kind: clip\n---\n\n# Heading\n\nBody.\n"
-            .to_string(),
-        content_type: None,
-    };
+fn renders_native_djot_without_adopting_private_frontmatter() {
+    let input = EngineInput::new("file:///notes.djot", "# Heading\n\nBody.");
     let doc = DjotKnotEngine::new().render(&input).unwrap();
-    assert_eq!(doc.title.as_deref(), Some("My Note"));
-    assert_eq!(doc.trust, DocumentTrustState::Tofu);
-    assert_eq!(doc.content_type, "text/x-knot");
+    assert_eq!(doc.title.as_deref(), Some("Heading"));
+    assert_eq!(doc.content_type, "text/djot");
     assert_eq!(doc.provenance.source_kind.as_deref(), Some(ENGINE_ID));
-    // `note_kind` prefixes a MetadataRow; the djot body follows.
-    assert!(matches!(
-        doc.blocks.first(),
-        Some(Block::MetadataRow { label, value }) if label == "kind" && value == "clip"
-    ));
-    assert!(
-        doc.blocks
-            .iter()
-            .any(|b| matches!(b, Block::Heading { .. }))
-    );
 }
 
 #[test]
