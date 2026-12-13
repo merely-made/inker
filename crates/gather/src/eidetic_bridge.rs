@@ -248,6 +248,16 @@ pub struct ExternalWebResource {
     pub format: String,
 }
 
+// Capture addresses include the serialized JSON. Match v1's alphabetical
+// object keys even when another dependency enables serde_json/preserve_order.
+// Sort only freshly built values, never a target read from storage.
+fn selector_json(name: &str, selector: impl Serialize) -> Result<serde_json::Value> {
+    let mut value = serde_json::to_value(selector)
+        .map_err(|error| eidetic::Error::new(format!("{name} selector JSON: {error}")))?;
+    value.sort_all_objects();
+    Ok(value)
+}
+
 impl WebAnnotationTarget {
     fn from_projection(
         extraction: &FleeceExtractionRecord,
@@ -274,15 +284,9 @@ impl WebAnnotationTarget {
             },
             scope: extraction.capture.canonical_source.clone(),
             selector: vec![
-                serde_json::to_value(position).map_err(|error| {
-                    eidetic::Error::new(format!("position selector JSON: {error}"))
-                })?,
-                serde_json::to_value(quote).map_err(|error| {
-                    eidetic::Error::new(format!("quote selector JSON: {error}"))
-                })?,
-                serde_json::to_value(fragment).map_err(|error| {
-                    eidetic::Error::new(format!("fragment selector JSON: {error}"))
-                })?,
+                selector_json("position", position)?,
+                selector_json("quote", quote)?,
+                selector_json("fragment", fragment)?,
             ],
             capture_hash: extraction.capture.capture_hash,
             capture_evidence_hash: extraction.capture.evidence_hash,
@@ -310,15 +314,17 @@ impl WebAnnotationEnvelope {
             target_position(&target).0,
             target_position(&target).1,
         );
+        let mut bindings = serde_json::json!({
+            "eidetic": "https://merely-made.org/ns/eidetic#",
+            "captureHash": "eidetic:captureHash",
+            "captureEvidenceHash": "eidetic:captureEvidenceHash",
+            "canonicalTextHash": "eidetic:canonicalTextHash"
+        });
+        bindings.sort_all_objects();
         Self {
             context: vec![
                 serde_json::Value::String("http://www.w3.org/ns/anno.jsonld".to_owned()),
-                serde_json::json!({
-                    "eidetic": "https://merely-made.org/ns/eidetic#",
-                    "captureHash": "eidetic:captureHash",
-                    "captureEvidenceHash": "eidetic:captureEvidenceHash",
-                    "canonicalTextHash": "eidetic:canonicalTextHash"
-                }),
+                bindings,
             ],
             id,
             annotation_type: "Annotation".to_owned(),

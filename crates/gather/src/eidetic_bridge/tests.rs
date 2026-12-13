@@ -510,6 +510,38 @@ fn records_stored_before_the_move_still_load_and_validate() {
     );
     // The record carries the producing Fleece version, which moves; its
     // target and selectors must not.
-    assert_eq!(stored.target, fixture().target);
-    assert_eq!(stored.annotation, fixture().annotation);
+    let built = fixture();
+    assert_eq!(stored.target, built.target);
+    // Value equality ignores key order. The capture address also depends
+    // on the bytes of the envelope's @context and the second selector set.
+    assert_eq!(
+        stored.annotation_json_ld().unwrap(),
+        built.annotation_json_ld().unwrap()
+    );
+}
+
+#[test]
+fn reordered_stored_objects_validate_without_rewriting_the_envelope() {
+    let mut stored: FleeceAnnotationRecord = serde_json::from_str(RECORD_V1).unwrap();
+    // With serde_json/preserve_order, the envelope can have a different
+    // object order from the matching selectors on the top-level target.
+    for value in stored
+        .annotation
+        .target
+        .selector
+        .iter_mut()
+        .chain(&mut stored.annotation.context)
+    {
+        if let serde_json::Value::Object(fields) = value {
+            *fields = std::mem::take(fields).into_iter().rev().collect();
+        }
+    }
+    let bytes = serde_json::to_vec(&stored).unwrap();
+    let decoded: FleeceAnnotationRecord = serde_json::from_slice(&bytes).unwrap();
+    decoded.validate_integrity().unwrap();
+    assert_eq!(
+        decoded.annotation_json_ld().unwrap(),
+        serde_json::to_vec(&stored.annotation).unwrap()
+    );
+    assert_eq!(serde_json::to_vec(&decoded).unwrap(), bytes);
 }
