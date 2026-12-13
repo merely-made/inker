@@ -19,6 +19,11 @@ historical behavior. The May status applies to that implementation only.
   owner keeps the evidence. Reopen recorded output without rerunning the
   reader's effects; a new evaluation is distinct. Ordinary preview caches
   remain disposable and do not become assertions.
+- D12: declare recordable output kinds, schemas and required inputs to the
+  host. Apply the domain profile, user overrides and one-off selections at
+  the owner boundary. Test capturing a selected output, excluding another
+  and changing the profile during D10 background completion. A selection
+  neither invokes the effect nor grants access to its inputs.
 - Test the actual native parsers and effect routes. Multiword fence headers
   such as `lua eval` and `include URL` are not recognized as those code
   blocks by the current Djot parser. Choose native representations with
