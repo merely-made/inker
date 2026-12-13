@@ -1,5 +1,32 @@
 # Polyglot Knot Design — Protocol-Faithful Clip Composition
 
+## Native readers (2026-12-12, retirement ruled, implementation open)
+
+`mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` D4 and P5
+supersede the format below. Keep this record for its protocol semantics and
+historical behavior. The May status applies to that implementation only.
+
+- Retire `.knot` recognition, creation and dispatch, including `text/x-knot`,
+  `application/x-knot`, `text/vnd.knot` and frontmatter sniffing. Refuse
+  explicit legacy inputs by name. Ordinary Markdown with metadata stays
+  Markdown. Preserve native Djot and Markdown readers independently.
+- Separate opt-in protocol blocks, semantic link relations, transclusion and
+  sandboxed evaluation from the old wrapper. Keep unknown blocks intact.
+  A rendered block export such as `blocks_to_djot` cannot replace original
+  source. Carry exact clip evidence with the retained revision.
+- Test the actual native parsers and effect routes. Multiword fence headers
+  such as `lua eval` and `include URL` are not recognized as those code
+  blocks by the current Djot parser. Choose native representations with
+  the editor and host. Dispatch on parsed structure and permission, never
+  solely on the filename.
+
+**Done when:** both formats preserve source, ordinary examples stay inert,
+authorized includes and evaluations produce the expected blocks, and denied
+effects and historical reopen perform no fetch or execution. Prove explicit
+legacy refusal without a Markdown or plain-text fallback.
+
+## Historical format and rationale
+
 > **Paths note, 2026-09-02.** `crates/middlenet-core/` *(historical citation)* <!-- doc-audit: historical-path --> is the pre-rename home
 > of what is now nematic; the path is kept as written because this document is
 > retained as rationale and format spec, not as a map of the tree.

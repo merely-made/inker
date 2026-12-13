@@ -45,15 +45,10 @@ It describes `crates/nematic/` (`nematic`, `illume`).
 - [smolweb_fidelity_plan](nematic_docs/implementation_strategy/2026-10-28_smolweb_fidelity_plan.md) — **cut 2026-10-28**: WS2 trust, Micron lanes 1 and 4, Turnstone S1 to S3, fetch actor adoption.
 - [micron_navigation_plan](nematic_docs/implementation_strategy/2026-10-28_micron_navigation_plan.md) — **cut 2026-10-28**: A1's Turnstone half and R1; keeps its decisions.
 - [polyglot_knot_design](nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md)
-  (**implemented 2026-05-08/09**, retained as design rationale and format spec:
-  extends the `nematic.knot` note format from frontmatter-plus-markdown to a
-  polyglot composition where every other `nematic.*` protocol's blocks embed
-  fenced-code-block-style and round-trip back to the source protocol's syntax.)
-  (**planned**: collapse the three separate passes — `expand_fenced_blocks`,
-  `resolve_transclusions`, `evaluate_blocks`, each with its own dispatch and
-  trust handling — into one registry that resolves *any* fenced block by its
-  tag, and the new resolver kinds that makes pluggable: graph/eidetic query
-  blocks, diagram DSLs, sandboxed wasm blocks.)
+  (**retirement ruled 2026-12-12**, implementation open): historical
+  format spec; carry protocol blocks, transclusion and guarded evaluation
+  into native Djot and Markdown readers. The proposed shared resolver
+  registry remains a capability proposal independent of the file format.
 
 ## verso_docs/ — rendering surfaces and the engine flip
 
