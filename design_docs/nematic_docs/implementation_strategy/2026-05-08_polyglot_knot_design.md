@@ -2,7 +2,7 @@
 
 ## Native readers (2026-12-13, retirement ruled, implementation open)
 
-`mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` D4 and P5
+`mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md` D4, D15 and P5
 supersede the format below. Keep this record for its protocol semantics and
 historical behavior. The May status applies to that implementation only.
 
@@ -27,13 +27,19 @@ historical behavior. The May status applies to that implementation only.
 - Test the actual native parsers and effect routes. Multiword fence headers
   such as `lua eval` and `include URL` are not recognized as those code
   blocks by the current Djot parser. Choose native representations with
-  the editor and host. Dispatch on parsed structure and permission, never
-  solely on the filename.
+  the editor and host. D15 settles where intent lives: in each native file.
+  Parse into a common inert request with kind, language or target, source
+  range and authored fallback. A private binding cannot be the only way to
+  recover that request. Dispatch on parsed structure and permission, never
+  solely on the filename. Exact spellings remain open.
 
 **Done when:** both formats preserve source, ordinary examples stay inert,
 authorized includes and evaluations produce the expected blocks, and denied
 effects and historical reopen perform no fetch or execution. Prove explicit
-legacy refusal without a Markdown or plain-text fallback.
+legacy refusal without a Markdown or plain-text fallback. Copy both
+native sources to a fresh host with no access to the originating mere.
+Recognize the requests without inheriting grants, executing a code example
+or re-evaluating checkpoint evidence.
 
 ## Historical format and rationale
 
