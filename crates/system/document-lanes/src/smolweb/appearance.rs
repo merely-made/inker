@@ -25,10 +25,29 @@ impl SmolwebDocument {
             return false;
         }
         self.color_mode = mode;
+        self.refresh_theme()
+    }
+
+    pub fn theme(&self) -> Option<&SmolwebTheme> {
+        self.theme.as_ref()
+    }
+
+    /// Switch a themed appearance in place. Retain the new policy even if its
+    /// colours coincide with the old ones until the next mode change.
+    pub fn set_theme(&mut self, theme: SmolwebTheme) -> bool {
+        if self.theme.is_none() || self.theme.as_ref() == Some(&theme) {
+            return false;
+        }
+        self.theme = Some(theme);
+        self.refresh_theme();
+        true
+    }
+
+    fn refresh_theme(&mut self) -> bool {
         let Some(theme) = &self.theme else {
             return false;
         };
-        let (colors, background) = theme_colors(theme, &self.document.address, mode);
+        let (colors, background) = theme_colors(theme, &self.document.address, self.color_mode);
         if self.style.colors == colors && self.background == background {
             return false;
         }

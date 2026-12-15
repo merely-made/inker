@@ -69,6 +69,12 @@ impl ReaderDocumentSession {
     ) -> Result<bool, String> {
         self.doc.set_reading_preferences(value)
     }
+    pub fn theme(&self) -> Option<&SmolwebTheme> {
+        self.doc.theme()
+    }
+    pub fn set_theme(&mut self, theme: SmolwebTheme) -> bool {
+        self.doc.set_theme(theme)
+    }
     pub fn color_mode(&self) -> crate::ModeProfile {
         self.doc.color_mode()
     }

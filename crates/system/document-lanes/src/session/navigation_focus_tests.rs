@@ -7,6 +7,23 @@
 use super::*;
 
 #[test]
+fn theme_change_preserves_scroll_fold_and_focus_after_paint() {
+    let mut session = load(fixture!("navigation/probe-nav-17-nested-closed-target.mu"));
+    let outer = fold(&session, "Outer Closed");
+    assert!(session.doc.toggle_fold(outer));
+    assert!(session.doc.focus_move(SessionFocusDirection::Forward, 320, H));
+    session.doc.scroll_to(40.0);
+    let y = session.doc.scroll_y();
+    assert!(y > 0.0);
+    let focus = session.doc.focused_interaction(320, H).unwrap();
+    assert!(session.doc.set_theme(SmolwebTheme::Dark));
+    let _ = session.frame(320, H);
+    assert_eq!(session.doc.scroll_y(), y);
+    assert_eq!(session.doc.focused_interaction(320, H), Some(focus));
+    assert!(session.doc.folds().is_open(&session.doc.source_document().navigation, outer));
+}
+
+#[test]
 fn probes_17_05_08_14c_reveal_after_toggle_and_resize() {
     let mut session = load(fixture!("navigation/probe-nav-17-nested-closed-target.mu"));
     let target = block(

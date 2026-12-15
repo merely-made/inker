@@ -527,5 +527,36 @@ fn app_rgb_palette_maps_into_document_style() {
     );
 }
 
+#[test]
+fn theme_changes_use_the_current_mode_without_replacing_the_document() {
+    let url = "gemini://example.test/";
+    let mut doc = SmolwebDocument::parse(url, "=> / Link", SmolwebTheme::System);
+    let app = SmolwebTheme::App(SmolwebPalette::for_theme(&SmolwebTheme::Plain, url));
+    assert!(doc.set_theme(app.clone()));
+    let (colors, bg) = theme_colors(&app, url, ModeProfile::LIGHT);
+    assert_eq!(doc.style.colors, colors);
+    assert_eq!(doc.background, bg);
+    assert_eq!(doc.new_appearance().theme(), Some(&app));
+    doc.frame(400, 300);
+    assert!(!doc.set_theme(app));
+    assert!(!doc.set_color_mode(ModeProfile::DARK));
+    assert!(doc.layout.is_some());
+    assert!(doc.set_theme(SmolwebTheme::System));
+    assert!(doc.layout.is_none());
+    assert_eq!((doc.style.colors, doc.background),
+               theme_colors(&SmolwebTheme::System, url, ModeProfile::DARK));
+}
+
+#[test]
+fn theme_changes_ignore_an_explicit_sheet() {
+    let source = SmolwebDocument::parse("gemini://example.test/", "Hi", SmolwebTheme::Plain);
+    let mut doc = SmolwebDocument::from_shared_document(source.source_document(),
+        source.style.clone(), source.background, source.inline_media);
+    assert!(!doc.set_theme(SmolwebTheme::Dark));
+    assert!(doc.theme().is_none());
+    assert_eq!(doc.style, source.style);
+    assert_eq!(doc.background, source.background);
+}
+
 #[path = "tests/inline_media.rs"]
 mod inline_media;
