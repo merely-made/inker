@@ -10,7 +10,7 @@ pub fn map_event(
         CefSurfaceEvent::ProducerFailed { message } => {
             WebSurfaceEvent::ProcessCrashed { reason: message }
         },
-        CefSurfaceEvent::WebMessage(payload) => WebSurfaceEvent::WebMessage(WebMessage {
+        CefSurfaceEvent::WebMessage { message: payload, .. } => WebSurfaceEvent::WebMessage(WebMessage {
             tag: "welding".into(),
             payload,
         }),
