@@ -1,21 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Round-trip rendering of [`EngineDocument`] back into native CommonMark
-//! and gemtext.
-//!
-//! Lets clips and notes export back into the formats their hosts expect.
-//! Spec-faithful: gemtext output flattens inline styling (gemtext has none)
-//! and surfaces inline links as separate `=> url label` lines after the
-//! paragraph, matching gemtext's link-line model.
-
 use super::{Block, EngineDocument, InlineSpan, TableAlignment, inline_text, menu_fallback_blocks};
 
 impl EngineDocument {
-    /// Render the document as CommonMark.
     pub fn to_markdown(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -24,12 +9,6 @@ impl EngineDocument {
         out
     }
 
-    /// Render the document as gemtext (`text/gemini`).
-    ///
-    /// Spec-faithful: emphasis / strong / inline code styling is flattened
-    /// to plain text since gemtext has no inline styling. Inline `Link`
-    /// spans inside paragraphs are emitted as separate `=> url label` lines
-    /// after the paragraph, matching gemtext's link-line model.
     pub fn to_gemini(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -39,9 +18,6 @@ impl EngineDocument {
     }
 }
 
-/// Each table row (header first, if any) as a plain-text line, cells joined by
-/// " | ". For exporters whose target format has no table model (gemtext,
-/// gophermap, plain text); callers wrap or prefix the lines as fits.
 pub(super) fn table_lines(
     header: &[Vec<InlineSpan>],
     rows: &[Vec<Vec<InlineSpan>>],
@@ -61,9 +37,6 @@ pub(super) fn table_lines(
     lines
 }
 
-/// A GitHub-style pipe table: header row, an alignment separator, then body rows.
-/// An empty header still emits a (blank) header row so the result stays valid
-/// markdown; cells render their inline markdown.
 fn write_markdown_table(
     alignments: &[TableAlignment],
     header: &[Vec<InlineSpan>],
@@ -112,7 +85,6 @@ mod blocks;
 fn write_inline_markdown(spans: &[InlineSpan], out: &mut String) {
     for span in spans {
         match span {
-            // An in-page link exports as its label (plan decision 9).
             InlineSpan::Presented { spans, .. } | InlineSpan::InPage { spans, .. } => {
                 write_inline_markdown(spans, out)
             },
@@ -151,9 +123,6 @@ fn write_inline_markdown(spans: &[InlineSpan], out: &mut String) {
     }
 }
 
-/// Whether a span list is links and whitespace only (with at least one
-/// link) — the "this paragraph IS a link line" case shared by the gemtext
-/// and gophermap writers.
 fn is_link_only(spans: &[InlineSpan]) -> bool {
     let mut saw_link = false;
     for span in spans {
@@ -243,13 +212,9 @@ fn collect_submit_targets(span: &InlineSpan, out: &mut Vec<(String, String)>) {
     }
 }
 
-// Gophermap + plain-text exporters live in `render/export.rs`, the HTML
-// exporter in `render/html.rs` (this file is at the 600-LOC ceiling); tests
-// live in `render/tests.rs`.
 mod export;
 mod html;
 pub use export::GophermapContext;
 
-// Tests live in `render/tests.rs` to keep this file under the 600-LOC ceiling.
 #[cfg(test)]
 mod tests;

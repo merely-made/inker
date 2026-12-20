@@ -1,15 +1,7 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Retained sessions on the shared Webcue control plane. The host still owns
-//! acquisition, history, routing and document-specific resource delivery.
 use crate::{DocumentSession, SessionInput, SessionInputResult};
 use std::{collections::VecDeque, time::Duration};
 use webcue::{document::*, *};
 
-/// One installed retained session. Replacing a session creates a new scope;
-/// resizing it does not. A single host owns driving and draining this object.
 pub struct SessionSurface<F> {
     session: Box<dyn DocumentSession<F>>,
     protocol: Protocol,
@@ -35,8 +27,6 @@ fn support(value: CapabilityStatus) -> Support {
         CapabilityStatus::Unsupported { reason } => Support::Unsupported(reason),
     }
 }
-/// Some targets (notably wasm32-unknown-unknown) have no OS name. Webcue
-/// still requires an honest, nonempty platform identity for those adapters.
 pub(crate) fn platform_id() -> &'static str {
     platform_id_for(std::env::consts::OS, std::env::consts::ARCH)
 }
@@ -95,7 +85,6 @@ impl<F: 'static> SessionSurface<F> {
             shared_stream_claimed: false,
         })
     }
-    /// Call only after the receiving renderer has qualified a produced frame.
     pub fn observe_frame(&mut self) -> Result<()> {
         self.protocol.ensure_live()?;
         if self.report.evidence != Evidence::Observed {
@@ -106,15 +95,11 @@ impl<F: 'static> SessionSurface<F> {
         }
         Ok(())
     }
-    /// A frame revision belongs to the retained receiver, surviving renderer
-    /// reconstruction on another host device. A new scope starts a new counter.
     pub fn next_frame_revision(&mut self) -> Result<u64> {
         self.protocol.ensure_live()?;
         self.revision = self.revision.checked_add(1).ok_or(Error::Exhausted)?;
         Ok(self.revision)
     }
-    /// Asynchronous controls or event polling claim the shared stream. Legacy
-    /// synchronous document input and renderer-only operations do not.
     pub fn shared_stream_claimed(&self) -> bool {
         self.shared_stream_claimed
     }
@@ -124,7 +109,6 @@ impl<F: 'static> SessionSurface<F> {
     pub fn visible(&self) -> bool {
         self.visible
     }
-    /// The last observation published on this scope's shared event stream.
     pub fn text_input_state(&self) -> Option<&TextInputState> {
         self.protocol.text_input_state()
     }
@@ -133,16 +117,10 @@ impl<F: 'static> SessionSurface<F> {
     }
     fn invalidate(&mut self) {
         self.text_input_ready = false;
-        // Webcue reserves this clearing observation when publishing Some, so
-        // geometry can be revoked even if ordinary observations are full.
         let _ = self.protocol.emit(Event::TextInput(None));
         self.invalidate_semantics();
     }
     fn invalidate_after_input(&mut self, result: &SessionInputResult) {
-        // Ignored pointer motion/key release need not schedule a frame. Keep
-        // an unchanged observation only if the session still confirms that
-        // its completed layout and focused editor are current. With no live
-        // publication, preserve any retry deferred by mailbox backpressure.
         if matches!(&result.effect, crate::SessionEffect::Ignored) && self.text_input_ready
             && (self.protocol.text_input_state().is_none()
                 || self.session.text_input_state().as_ref() == self.protocol.text_input_state())
@@ -164,8 +142,6 @@ impl<F: 'static> SessionSurface<F> {
         }
         Ok(())
     }
-    /// Synchronous host receiving uses the same input dispatcher as Surface.
-    /// The result is consumed directly by that host, rather than queued twice.
     pub fn dispatch(&mut self, input: SessionInput) -> Result<SessionInputResult> {
         self.protocol.ensure_live()?;
         self.ensure_visible()?;
@@ -199,8 +175,6 @@ impl<F: 'static> SessionSurface<F> {
         };
         self.text_input_ready = true;
         match self.publish() {
-            // Legacy document hosts may not consume the shared observation
-            // stream. Text metadata must not stall their fallible frame seam.
             Err(Error::Backpressure) if !self.semantics => {},
             Err(error) => return Err(error.to_string()),
             Ok(()) => {},
@@ -212,9 +186,6 @@ impl<F: 'static> SessionSurface<F> {
         let state = (self.visible && self.text_input_ready)
             .then(|| self.session.text_input_state()).flatten();
         if let Err(error) = self.protocol.emit(Event::TextInput(state)) {
-            // The infallible frame seam may reach a changed layout while the
-            // mailbox is full. Revoke old geometry using its reserved slot;
-            // polling can retry the new observation after the host drains.
             let _ = self.protocol.emit(Event::TextInput(None));
             return Err(error);
         }
@@ -297,8 +268,6 @@ impl<F: 'static> Surface for SessionSurface<F> {
             self.invalidate();
             self.visible = visible;
         }
-        // A newly installed session may have been spawned hidden. Forward
-        // the host's visibility even when the wrapper already has that value.
         self.session.set_hidden(!visible);
         Ok(())
     }
@@ -411,8 +380,6 @@ impl<F: 'static> Surface for SessionSurface<F> {
     fn poll_event(&mut self) -> Option<Envelope> {
         self.shared_stream_claimed = true;
         let _ = self.flush_retirement();
-        // The infallible legacy frame entry can defer a publication when the
-        // mailbox is full. Polling retries without another layout or mutation.
         let _ = self.publish_text_input();
         self.protocol.poll()
     }
@@ -495,10 +462,8 @@ mod text_input_tests {
         let mut surface = SessionSurface::new(Box::new(Editor(0.0)),
             Scope { owner: 88, generation: 1 }, "fixture".into(), "cue:fixture".into(),
             Viewport { width: 100, height: 100, scale: 1.0 }, false).unwrap();
-        // Repeated changed frames fill the mailbox without host draining.
         for width in 1..=300 { surface.frame(width, 100); }
         assert!(surface.text_input_state().is_none(), "a blocked new observation must not retain old geometry");
-        // Ignored native traffic must not discard the pending publication.
         surface.dispatch(SessionInput::PointerMoved {
             x: 20.0, y: 20.0, modifiers: Default::default(),
         }).unwrap();

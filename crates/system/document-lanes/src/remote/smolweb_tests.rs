@@ -1,16 +1,7 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use genet_host_api::ResourceFetcher;
 
 use crate::RemoteFetcher;
 
-/// A smolweb scheme is recognized and routed to the errand transport, and a host
-/// that cannot resolve fails to a clean `None` (a failed load, not a panic or an
-/// error document) -- the same contract the http path holds for a non-2xx. Uses a
-/// `.invalid` host (RFC 6761 guarantees NXDOMAIN, answered locally) so the test
-/// needs no live capsule, and exercises the one-time TOFU install on the way.
 #[test]
 fn smolweb_scheme_routes_and_unresolvable_host_is_none() {
     assert!(
@@ -21,8 +12,6 @@ fn smolweb_scheme_routes_and_unresolvable_host_is_none() {
     );
 }
 
-/// A non-smolweb, non-http unknown scheme is not routed to errand; it falls
-/// through to the filesystem attempt and fails to `None`.
 #[test]
 fn unknown_scheme_is_not_routed_to_errand() {
     assert!(
@@ -65,8 +54,6 @@ fn submission_targets_are_refused_without_a_connection() {
             loop {
                 match listener.accept() {
                     Ok((socket, _)) => {
-                        // Close immediately: a missing admission guard must
-                        // fail the assertion instead of hanging in TLS/read.
                         accepted += 1;
                         drop(socket);
                     },
@@ -123,8 +110,6 @@ fn tcp_fixture(
                 Err(error) => panic!("Protocol fixture accept failed: {error}"),
             }
         };
-        // Accepted sockets inherit the listener's nonblocking flag on
-        // Windows; switch to bounded blocking IO for the fixture exchange.
         stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))

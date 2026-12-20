@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine trait, input/error vocabulary, and registry.
-//!
-//! Routing decides which engine handles an address. This module defines what
-//! an engine *is*: a thing that takes raw content (already fetched) and
-//! produces a portable [`crate::EngineDocument`] that downstream consumers
-//! (document-canvas, platen, the host) can present. Concrete engines live
-//! outside this crate (`nematic` for smolweb / markdown / file lanes;
-//! `genet` for full web; etc).
-//!
-//! Network and disk I/O are deliberately the host's job, not the engine's:
-//! engines stay portable to wasm32 / browser / PWA targets where network
-//! shape varies, and routing stays separable from rendering.
-
 use std::collections::HashMap;
 use std::fmt;
 
@@ -26,7 +7,6 @@ use crate::a11y::A11yCapability;
 use crate::document::EngineDocument;
 use crate::routing::EngineRouteDecision;
 
-/// Raw input to an engine. Content is already fetched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineInput {
     pub address: String,
@@ -77,7 +57,6 @@ impl std::error::Error for EngineError {}
 pub const RETIRED_KNOT_FORMAT: &str =
     "The .knot file format is retired. Open a native Djot or Markdown file instead.";
 
-/// Detect an explicit legacy name or MIME declaration, not a body heuristic.
 pub fn is_retired_knot_format(address: &str, content_type: Option<&str>) -> bool {
     let path = address.split(['?', '#']).next().unwrap_or(address);
     let path = path
@@ -102,26 +81,16 @@ pub fn is_retired_knot_format(address: &str, content_type: Option<&str>) -> bool
         .any(|retired| mime.eq_ignore_ascii_case(retired))
 }
 
-/// Concrete content engine: parses raw bytes into a portable
-/// [`EngineDocument`].
 pub trait Engine: Send + Sync {
-    /// Stable engine identifier. Must match the `engine_id` field of the
-    /// [`EngineRouteDecision`] that selected this engine.
     fn engine_id(&self) -> &str;
 
-    /// Parse raw content into a portable document.
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError>;
 
-    /// This engine's accessibility capability (see [`crate::a11y`]). Document
-    /// engines default to [`A11yCapability::Full`] — their [`EngineDocument`]
-    /// blocks *are* the semantic tree. Override to declare degradation (an
-    /// engine that drops structure must not claim `Full`).
     fn a11y_capability(&self) -> A11yCapability {
         A11yCapability::Full
     }
 }
 
-/// Engine ID → engine instance dispatch.
 #[derive(Default)]
 pub struct EngineRegistry {
     engines: HashMap<String, Box<dyn Engine>>,
@@ -141,9 +110,6 @@ impl EngineRegistry {
         self.engines.get(id).map(|engine| engine.as_ref())
     }
 
-    /// True when an engine with the given ID is registered. Pair with
-    /// [`crate::routing::EngineRoutePolicy::route_filtered`] to route only
-    /// to engines that actually exist on this host.
     pub fn contains(&self, id: &str) -> bool {
         self.engines.contains_key(id)
     }
@@ -152,7 +118,6 @@ impl EngineRegistry {
         self.engines.keys().map(String::as_str)
     }
 
-    /// Render `input` using the engine selected by `decision.engine_id`.
     #[tracing::instrument(
         level = "debug",
         skip(self, decision, input),
@@ -245,8 +210,6 @@ mod tests {
         assert!(matches!(err, EngineError::EngineNotFound(_)));
     }
 
-    /// Contract: document engines are `Full` a11y by default (their blocks are
-    /// the semantic tree); an engine that degrades must *declare* it.
     #[test]
     fn a11y_capability_defaults_full_and_degrades_explicitly() {
         assert_eq!(EchoEngine.a11y_capability(), A11yCapability::Full);
@@ -259,7 +222,6 @@ mod tests {
             fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
                 EchoEngine.render(input)
             }
-            // Declares its degradation rather than silently claiming Full.
             fn a11y_capability(&self) -> A11yCapability {
                 A11yCapability::Partial
             }

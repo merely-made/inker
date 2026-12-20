@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Scroll engine — real `text/scroll` lowering, plus body-shape dispatch for
-//! the other mimetypes a scroll server can serve.
-//!
-//! The scrolltext grammar lives with its protocol
-//! ([`scroll-protocol`](https://crates.io/crates/scroll-protocol), re-exported
-//! at [`errand::parse::scrolltext`]); nematic owns only the lowering into the
-//! [`Block`] model. Until 2026-08-06 this engine read `text/scroll` as gemtext
-//! with a degradation notice, because the spec was unreachable; the spec is
-//! now in hand (vendored by michael-lazar/smolnet-portal) and the lowering is
-//! real.
-//!
-//! One mapping is worth naming: scrolltext **link relations** (`[Citation]`,
-//! `[+Citation]`, `[-]`…) lower onto [`InlineSpan::Link`]'s open `predicate`
-//! field, verbatim as written inside the brackets. That is the seam knot
-//! ingestion maps onto kernel `Semantic` edges, so a scroll document's cited
-//! sources arrive as semantic statements, not decoration.
-//!
-//! Dispatch for non-scroll bodies is unchanged: markdown mimetypes go to
-//! [`crate::MarkdownEngine`], anything else to [`crate::GemtextEngine`]
-//! (scroll servers may serve any mimetype; `text/gemini` is common).
-
 use errand::parse::scrolltext::{self, Polarity, ScrollLine, SpanKind};
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, Engine, EngineDocument,
@@ -33,11 +6,8 @@ use inker::{
 
 use crate::{GemtextEngine, MarkdownEngine};
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.scroll";
 
-/// Scroll engine: scrolltext lowering plus inner gemtext / markdown engines
-/// for the other body types.
 pub struct ScrollEngine {
     gemtext: GemtextEngine,
     markdown: MarkdownEngine,
@@ -76,10 +46,6 @@ impl Engine for ScrollEngine {
         };
         let mut doc = inner.render(input)?;
 
-        // Override the inner provenance with this engine's own ID so
-        // consumers see "nematic.scroll" as the source kind. Inner engine
-        // ID is preserved as `source_label` so the dispatch path stays
-        // visible.
         let inner_kind = doc.provenance.source_kind.clone();
         doc.provenance = DocumentProvenance {
             source_kind: Some(self.engine_id().to_string()),
@@ -87,9 +53,6 @@ impl Engine for ScrollEngine {
             fetched_at: None,
             source_label: inner_kind,
         };
-        // Trust is the transport's to establish (scroll mandates TLS and
-        // permits client certificates); an engine handed a body has nothing
-        // to judge, so it says so rather than implying a verdict.
         doc.trust = DocumentTrustState::Unknown;
         Ok(doc)
     }
@@ -108,8 +71,6 @@ impl ScrollEngine {
             address: input.address.clone(),
             title,
             content_type: "text/scroll".to_string(),
-            // The response's language rides the mimetype parameter host-side;
-            // the body itself declares none.
             lang: None,
             provenance: DocumentProvenance {
                 source_kind: Some(ENGINE_ID.to_string()),
@@ -138,23 +99,17 @@ fn is_scroll_markup(primary: &str) -> bool {
     matches!(primary, "text/scroll" | "text/x-scroll")
 }
 
-// ── The lowering ───────────────────────────────────────────────────────────
-
 #[derive(Default)]
 struct Lowering {
     blocks: Vec<Block>,
     title: Option<String>,
     diagnostics: Vec<DocumentDiagnostic>,
-    /// Consecutive quote lines, gathered so nesting can be built as a tree.
     quote_run: Vec<(u8, String)>,
-    /// Consecutive list items, gathered for the same reason.
     list_run: Vec<(u8, Option<String>, String)>,
 }
 
 impl Lowering {
     fn push(&mut self, line: &ScrollLine) {
-        // Quote and list runs end at the first line that is not theirs; a
-        // blank line separates adjacent runs, exactly as the spec uses it.
         match line {
             ScrollLine::Quote { .. } => {},
             _ => self.flush_quotes(),
@@ -174,8 +129,6 @@ impl Lowering {
                     spans: inline(text),
                 });
             },
-            // The spec reads each unprefixed line as its own paragraph:
-            // "lines are not reflowed, but they may be word-wrapped".
             ScrollLine::Text(text) => self.blocks.push(Block::Paragraph {
                 spans: inline(text),
             }),
@@ -201,16 +154,11 @@ impl Lowering {
                         url: url.clone(),
                         title: None,
                         spans: vec![InlineSpan::Text(text.clone())],
-                        // The relation, verbatim as written inside the
-                        // brackets: "Citation", "+Citation", "-", …. Knot
-                        // ingestion lifts this onto a Semantic edge.
                         predicate: relation.as_ref().map(relation_predicate),
                     }],
                 });
             },
             ScrollLine::InputLink { url, prompt } => {
-                // The block model has no input affordance; the link survives
-                // and the loss is reported rather than hidden.
                 self.blocks.push(Block::Paragraph {
                     spans: vec![InlineSpan::Link {
                         url: url.clone(),
@@ -256,8 +204,6 @@ impl Lowering {
     }
 }
 
-/// The predicate string for a link relation: exactly what stood inside the
-/// brackets, polarity sign included.
 fn relation_predicate(relation: &scrolltext::Relation) -> String {
     let sign = match relation.polarity {
         Polarity::Positive => "+",
@@ -267,8 +213,6 @@ fn relation_predicate(relation: &scrolltext::Relation) -> String {
     format!("{sign}{}", relation.tag.as_deref().unwrap_or(""))
 }
 
-/// Build nested quote blocks from a run of (depth, text) lines. Lines at the
-/// current level become paragraphs; deeper stretches become nested quotes.
 fn nest_quotes(run: &[(u8, String)], level: u8) -> Vec<Block> {
     let mut blocks = Vec::new();
     let mut index = 0;
@@ -291,9 +235,6 @@ fn nest_quotes(run: &[(u8, String)], level: u8) -> Vec<Block> {
     blocks
 }
 
-/// Build a (possibly nested) list from a run of (depth, ordinal, text) items.
-/// A list is ordered when any item at its level carries a verbatim ordinal;
-/// the ordinal is kept in the item text because the spec forbids renumbering.
 fn nest_list(run: &[(u8, Option<String>, String)], level: u8) -> Block {
     let mut items: Vec<Vec<Block>> = Vec::new();
     let mut ordered = false;
@@ -317,10 +258,7 @@ fn nest_list(run: &[(u8, Option<String>, String)], level: u8) -> Block {
             }
             let nested = nest_list(&run[start..index], level + 1);
             match items.last_mut() {
-                // The nested list belongs to the item above it.
                 Some(item) => item.push(nested),
-                // A run that *starts* deep still parses; the nest becomes its
-                // own item rather than being dropped.
                 None => items.push(vec![nested]),
             }
         }
@@ -329,7 +267,6 @@ fn nest_list(run: &[(u8, Option<String>, String)], level: u8) -> Block {
     Block::List { ordered, items }
 }
 
-/// Map scrolltext inline spans onto inker's.
 fn inline(text: &str) -> Vec<InlineSpan> {
     scrolltext::spans(text)
         .into_iter()
@@ -392,7 +329,6 @@ mod tests {
 
     #[test]
     fn text_scroll_is_parsed_for_real_with_no_degradation() {
-        // The lane that was knowingly degraded until 2026-08-06.
         let doc = render_scroll("# Title\n\nA paragraph.\n");
         assert_eq!(doc.title.as_deref(), Some("Title"));
         assert_eq!(doc.content_type, "text/scroll");
@@ -428,7 +364,6 @@ mod tests {
         };
         assert!(!ordered, "the outer list is unordered");
         assert_eq!(items.len(), 2);
-        // The first item carries the nested ordered list.
         let Block::List {
             ordered: nested_ordered,
             items: nested,
@@ -519,8 +454,6 @@ mod tests {
 
     #[test]
     fn no_diagnostic_claims_anything_about_signatures() {
-        // The old engine reported on envelope signatures the protocol does
-        // not have. Nothing here may resurrect that claim.
         for (content_type, body) in [
             ("text/scroll", "# Hi\n"),
             ("text/gemini", "# Hi\n"),

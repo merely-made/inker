@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! script-rhai's command tests, translated to Lua, plus the cases Lua adds:
-//! a refusal caught by `pcall`, argument types, and the string limit.
-
 use super::*;
 use hest::catalogue::{command, ids};
 use inker::{
@@ -199,8 +190,6 @@ fn default_note_evaluator_has_no_command_binding_and_sandbox_stays_closed() {
 
 #[test]
 fn a_caught_refusal_still_invalidates_the_batch_and_later_calls_fail() {
-    // The caught call returns false and the script carries on, yet the batch
-    // is refused, and a later valid call is refused with the first reason.
     let source = r#"
         local ok, message = pcall(command, "host:unknown", "")
         assert(not ok)
@@ -210,7 +199,6 @@ fn a_caught_refusal_still_invalidates_the_batch_and_later_calls_fail() {
     let mut evaluator = LuaCommandEvaluator::new(offered(), SCHEMA, CommandLimits::default());
     let error = evaluator.eval_block(source, 10_000).unwrap_err();
     assert!(error.contains("not offered"), "{error}");
-    // A coroutine catches the error as well.
     let source = r#"coroutine.resume(coroutine.create(command), "host:unknown", "")"#;
     let error = collect(source).unwrap_err();
     assert!(error.contains("not offered"), "{error}");
@@ -385,8 +373,6 @@ fn denied_fences_remain_source_and_failed_scripts_add_only_an_error_block() {
     );
     assert_eq!(outcome.failed.len(), 1);
     assert_eq!(outcome.evaluated, 0);
-    // The source stays; the only addition is the error block, with no
-    // partial request data from the command that ran before the error.
     assert_eq!(document.blocks[..1], before[..]);
     assert!(matches!(
         &document.blocks[1..],
@@ -494,7 +480,6 @@ fn writes_to_the_context_stay_in_the_scripts_copy() {
     .unwrap();
     assert_eq!(actual[0].arguments, b"changed".to_vec());
     assert_eq!(host, before);
-    // A later call sees the host's value again.
     let again = with_context(r#"command("view:fit", context.selection[1])"#, &host).unwrap();
     assert_eq!(again[0].arguments, b"n1".to_vec());
 }

@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 #[test]
@@ -377,7 +373,6 @@ fn a_site_themed_appearance_follows_the_host_mode_and_keeps_its_fonts() {
     assert!(doc.set_color_mode(ModeProfile::LIGHT));
     assert_eq!((doc.style_sheet().colors, doc.background), light);
 
-    // An appearance built from an explicit style sheet keeps its colors.
     let (style, background) = style_for_theme(&SmolwebTheme::Plain, url, "text/gemini");
     let mut styled =
         SmolwebDocument::from_document(doc.document().clone(), style.clone(), background);
@@ -388,9 +383,6 @@ fn a_site_themed_appearance_follows_the_host_mode_and_keeps_its_fonts() {
     );
 }
 
-/// A gopher menu reaches the host as one typed menu (smolweb fidelity plan
-/// WS4, R2): its rows keep their kinds, a directory row is a viewport link
-/// target, and the search row submits rather than navigates.
 #[test]
 fn a_gopher_menu_reaches_the_host_as_one_typed_menu() {
     let body = concat!(
@@ -420,8 +412,6 @@ fn a_gopher_menu_reaches_the_host_as_one_typed_menu() {
     );
 }
 
-/// An entry's own address fetches the feed without its fragment and renders
-/// the entry alone (smolweb fidelity plan WS4, R4).
 #[test]
 fn an_entry_address_loads_the_feed_and_renders_the_entry() {
     const FEED: &str = r#"<?xml version="1.0"?>
@@ -489,8 +479,6 @@ fn inline_text_of(document: &EngineDocument) -> String {
         .join(" ")
 }
 
-/// A fixed-width menu format keeps one typeface across its column grid
-/// (see `FIXED_WIDTH_MENU_TYPES`).
 #[test]
 fn a_fixed_width_menu_sets_its_body_font_to_the_monospace_one() {
     for content_type in ["application/gopher-menu", "application/x-nex-listing"] {
@@ -500,7 +488,6 @@ fn a_fixed_width_menu_sets_its_body_font_to_the_monospace_one() {
             "{content_type} must not mix typefaces inside one column grid"
         );
     }
-    // A prose format keeps the body serif: gemtext is not column-aligned.
     for content_type in ["text/gemini", "text/plain"] {
         let (style, _) = style_for_theme(&SmolwebTheme::Dark, "gemini://x.test/", content_type);
         assert_eq!(

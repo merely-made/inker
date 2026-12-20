@@ -1,69 +1,27 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The container tree: folds, outline, and structural selection.
-//!
-//! jotdown's nested `Start` / `End` events form a tree of block containers. This
-//! module folds the byte-offset event stream into that tree and derives the three
-//! editor-structure features the plan's Phase 3 needs, all pure Rust, all from the
-//! same parse the highlighter uses:
-//!
-//! - [`folds`] — collapsible regions (a heading's section, a list, a quote, a code
-//!   block, a div) that span more than one line.
-//! - [`outline`] — the heading list with levels (the gloss outline lens consumes
-//!   this).
-//! - [`expand_selection`] — the smallest container strictly enclosing a selection,
-//!   for Alt-Up grow-selection.
-//!
-//! Inline containers (emphasis, links) are skipped: structural editing works on
-//! the block tree. The source text is never mutated; re-run on edit, cheap at note
-//! size.
-
 use std::ops::Range;
 
 use jotdown::{Container, Event, Parser};
 
-/// The kind of a block container in the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
-    /// A heading's section (the heading plus its content until the next
-    /// same-or-higher heading) — the natural fold unit.
     Section,
-    /// A heading line, carrying its level (1..=6).
     Heading(u8),
-    /// A list (ordered or unordered).
     List,
-    /// A single list item.
     ListItem,
-    /// A block quote.
     Blockquote,
-    /// A fenced code block.
     CodeBlock,
-    /// A fenced div (`::: class`).
     Div,
-    /// A paragraph.
     Paragraph,
-    /// A table.
     Table,
 }
 
-/// A node in the document's block-container tree: its source range, kind, and
-/// children, in document order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeNode {
-    /// Byte range in the source string.
     pub range: Range<usize>,
-    /// The container kind.
     pub kind: NodeKind,
-    /// Child containers, in document order.
     pub children: Vec<TreeNode>,
 }
 
-/// The block container kind of a jotdown container, or `None` for containers the
-/// tree does not model (inline spans, table rows/cells, description-list parts).
 fn node_kind_of(c: &Container) -> Option<NodeKind> {
     Some(match c {
         Container::Section { .. } => NodeKind::Section,
@@ -79,9 +37,6 @@ fn node_kind_of(c: &Container) -> Option<NodeKind> {
     })
 }
 
-/// Fold the source's block containers into a tree (roots in document order).
-/// jotdown guarantees well-nested events, so the closing container is always the
-/// stack top, and skipping untracked containers preserves the tracked nesting.
 pub fn container_tree(src: &str) -> Vec<TreeNode> {
     let mut stack: Vec<(NodeKind, usize, Vec<TreeNode>)> = Vec::new();
     let mut roots: Vec<TreeNode> = Vec::new();
@@ -113,17 +68,12 @@ pub fn container_tree(src: &str) -> Vec<TreeNode> {
     roots
 }
 
-/// A collapsible region.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fold {
-    /// Byte range the fold collapses.
     pub range: Range<usize>,
-    /// What kind of container it is.
     pub kind: NodeKind,
 }
 
-/// Collapsible regions: sections, lists, quotes, code blocks, and divs that span
-/// more than one line. Document order, parents before children.
 pub fn folds(src: &str) -> Vec<Fold> {
     fn walk(nodes: &[TreeNode], src: &str, out: &mut Vec<Fold>) {
         for n in nodes {
@@ -149,20 +99,13 @@ pub fn folds(src: &str) -> Vec<Fold> {
     out
 }
 
-/// A heading in the outline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutlineItem {
-    /// Byte range of the heading line.
     pub range: Range<usize>,
-    /// Heading level (1..=6).
     pub level: u8,
-    /// The heading's plain text (for the outline label).
     pub text: String,
 }
 
-/// The document's headings, in order, with levels and plain text. A flat list;
-/// the consumer (the gloss outline lens) nests it by level or by URL. Derived from
-/// the event stream directly, since the outline needs the heading text.
 pub fn outline(src: &str) -> Vec<OutlineItem> {
     let mut items = Vec::new();
     let mut current: Option<(usize, u8, String)> = None;
@@ -191,9 +134,6 @@ pub fn outline(src: &str) -> Vec<OutlineItem> {
     items
 }
 
-/// The smallest block container strictly enclosing `selection` (containing it but
-/// not equal to it) — the Alt-Up grow-selection target. `None` when nothing
-/// encloses it (the selection already spans the whole document or more).
 pub fn expand_selection(src: &str, selection: Range<usize>) -> Option<Range<usize>> {
     fn collect(nodes: &[TreeNode], out: &mut Vec<Range<usize>>) {
         for n in nodes {
@@ -215,7 +155,6 @@ mod tests {
 
     const SAMPLE: &str = "# Title\n\nIntro paragraph.\n\n## Section A\n\n- one\n- two\n\n> a quote\n\n```rust\nfn x() {}\n```\n";
 
-    /// Diagnostic dump — `cargo test -p knot-editor -- --nocapture dump_tree`.
     #[test]
     fn dump_tree() {
         fn walk(nodes: &[TreeNode], src: &str, depth: usize) {
@@ -244,13 +183,11 @@ mod tests {
     #[test]
     fn folds_cover_multiline_regions() {
         let f = folds(SAMPLE);
-        // The code block is multi-line and foldable.
         assert!(
             f.iter().any(|fold| fold.kind == NodeKind::CodeBlock
                 && SAMPLE[fold.range.clone()].contains('\n')),
             "expected a code-block fold, got {f:?}"
         );
-        // The list (two items across lines) folds.
         assert!(
             f.iter().any(|fold| fold.kind == NodeKind::List),
             "expected a list fold, got {f:?}"
@@ -259,12 +196,10 @@ mod tests {
 
     #[test]
     fn expand_selection_grows_to_the_enclosing_container() {
-        // A caret inside "one" should expand to the list item, then the list.
         let at = SAMPLE.find("one").unwrap();
         let caret = at..at;
         let item = expand_selection(SAMPLE, caret.clone()).unwrap();
         assert!(item.start <= at && at < item.end, "{item:?}");
-        // Expanding again from the item grows to something strictly larger.
         let bigger = expand_selection(SAMPLE, item.clone()).unwrap();
         assert!(
             bigger.start <= item.start && item.end <= bigger.end && bigger != item,

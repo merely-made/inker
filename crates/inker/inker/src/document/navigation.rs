@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! In-page navigation facts an engine lowers beside its blocks: anchor
-//! declarations and collapsible extents, keyed by top-level block index.
-//! Kept off the blocks because they relate blocks to each other, like
-//! [`BlockProvenanceMap`](super::BlockProvenanceMap). [`FoldState`] is the
-//! reader's session-only view of those extents, and [`FoldMarkers`] the style
-//! token every renderer shows that state with.
-
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -18,64 +5,42 @@ use serde::{Deserialize, Serialize};
 
 use super::Block;
 
-/// Indices are positions in [`EngineDocument::blocks`](super::EngineDocument::blocks),
-/// valid only while [`is_current`](Self::is_current) holds. A transform that
-/// inserts or removes top-level blocks must remap or clear the table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentNavigation {
-    /// `blocks.len()` when the table was computed.
     pub block_count: usize,
-    /// Every declaration in source order, duplicates included.
     pub anchors: Vec<DocumentAnchor>,
-    /// Collapsible headings in source order. Extents nest; none partially overlap.
     pub folds: Vec<DocumentFold>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentAnchor {
     pub name: String,
-    /// First block at or after the declaration; `None` when nothing follows.
     pub block: Option<usize>,
-    /// Engine line identity (Micron: index into its syntax lines).
     pub source_line: usize,
-    /// False when an earlier declaration already bound the name.
     pub active: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentFold {
-    /// Block of the collapsible heading, possibly `Presented`-wrapped.
     pub heading: usize,
-    /// Engine line identity. Shifts when lines are inserted above, so it is
-    /// not a fold-state key; see [`FoldKey`].
     pub source_line: usize,
-    /// The heading's source spelling as the engine read it; with its
-    /// occurrence among the folds, the session fold-state key.
     #[serde(default)]
     pub source_text: String,
     pub initially_open: bool,
-    /// Half-open block range hidden while closed; starts at `heading + 1`.
     pub extent: Range<usize>,
 }
 
-/// Where an [`InlineSpan::InPage`](super::InlineSpan::InPage) link lands.
-/// Its index shares the document table's [`is_current`](DocumentNavigation::is_current)
-/// guard, so blocks copied into another document stay inert.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InPageTarget {
-    /// A declared name that resolves to `block`, for a host's address.
     pub fragment: Option<String>,
-    /// `None` is an inert no-op: a missing anchor, or no later heading.
     pub block: Option<usize>,
 }
 
 impl DocumentNavigation {
-    /// Whether the indices still describe `blocks`.
     pub fn is_current(&self, blocks: &[Block]) -> bool {
         blocks.len() == self.block_count
     }
 
-    /// Block of the first active declaration of `name`.
     pub fn resolve(&self, name: &str) -> Option<usize> {
         self.anchors
             .iter()
@@ -83,14 +48,12 @@ impl DocumentNavigation {
             .and_then(|anchor| anchor.block)
     }
 
-    /// Folds whose extent hides `block`, outermost first.
     pub fn folds_containing(&self, block: usize) -> impl Iterator<Item = &DocumentFold> {
         self.folds
             .iter()
             .filter(move |fold| fold.extent.contains(&block))
     }
 
-    /// The session key of each fold, index for index.
     pub fn fold_keys(&self) -> Vec<FoldKey> {
         let mut seen: HashMap<&str, usize> = HashMap::new();
         self.folds
@@ -108,26 +71,18 @@ impl DocumentNavigation {
     }
 }
 
-/// A fold's identity across re-lowering: its heading's source spelling and
-/// which occurrence of that spelling it is (plan decisions 10 and 11). Any
-/// edit to the heading line, its `+`/`-` marker included, is a new key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FoldKey {
     pub source_text: String,
     pub occurrence: usize,
 }
 
-/// Session-only reader overrides of authored fold state (plan decision 2).
-/// Methods take the navigation table they index; callers check
-/// [`DocumentNavigation::is_current`] first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FoldState {
     open: HashMap<FoldKey, bool>,
 }
 
 impl FoldState {
-    /// Drop overrides for headings `navigation` no longer has (an edited
-    /// heading). Streamed prefixes only add keys, so arrived state survives.
     pub fn reconcile(&mut self, navigation: &DocumentNavigation) {
         let keys = navigation.fold_keys();
         self.open.retain(|key, _| keys.contains(key));
@@ -137,7 +92,6 @@ impl FoldState {
         self.open_with(navigation, &navigation.fold_keys(), fold)
     }
 
-    /// Flip `fold`; returns its new state.
     pub fn toggle(&mut self, navigation: &DocumentNavigation, fold: usize) -> bool {
         let keys = navigation.fold_keys();
         let open = !self.open_with(navigation, &keys, fold);
@@ -145,7 +99,6 @@ impl FoldState {
         open
     }
 
-    /// Open every closed fold whose extent hides `block`; true when any was.
     pub fn open_ancestors(&mut self, navigation: &DocumentNavigation, block: usize) -> bool {
         let keys = navigation.fold_keys();
         let mut changed = false;
@@ -158,8 +111,6 @@ impl FoldState {
         changed
     }
 
-    /// Closed extents in ascending block order, nested ones merged. A fold
-    /// inside a closed fold keeps its own state for when the outer opens.
     pub fn hidden(&self, navigation: &DocumentNavigation) -> Vec<Range<usize>> {
         let keys = navigation.fold_keys();
         let mut hidden: Vec<Range<usize>> = Vec::new();
@@ -182,11 +133,6 @@ impl FoldState {
     }
 }
 
-/// Glyphs laid out before a collapsible heading's text, styled as that text
-/// and inside its toggle region. The shared style token for fold state (plan
-/// decision 17): document-canvas carries one on its style sheet, and a
-/// renderer without that sheet, such as Knot's preview, reads the same
-/// default here. The defaults are stock NomadNet's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoldMarkers {
     pub open: String,

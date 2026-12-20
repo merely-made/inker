@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 use inker::{DocumentA11yAction, DocumentA11yRole, SessionRegistry, SessionSpawnRequest};
 
@@ -251,8 +247,6 @@ fn reader_snapshot_waits_for_frame_and_groups_wrapped_links_across_reflow() {
         .expect("visible semantic link resolves to a retained point");
     assert!((0.0..130.0).contains(&x) && (0.0..900.0).contains(&y));
 
-    // A sizing query can rebuild retained geometry but cannot publish it
-    // as the next a11y snapshot before the corresponding frame finishes.
     let _ = session.content_height(640, 300);
     assert!(
         reader(session.as_ref()).accessibility_snapshot().is_none(),

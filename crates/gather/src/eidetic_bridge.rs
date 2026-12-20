@@ -1,16 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! Opt-in bridge from Fleece's caller-owned extraction output to Eidetic.
-//!
-//! The extractor does not establish a page's resolved URL or acquired bytes.
-//! A host supplies both as [`CaptureIdentity`]; this module preserves
-//! that evidence beside Fleece's canonical DOM text and a W3C Web Annotation
-//! target. It never fetches, resolves URLs, or decides that a capture is
-//! shareable. The typed save helper writes `LocalOnly`; promotion is a later
-//! product action with its own authority and privacy decision.
-
 use crate::{
     CanonicalTextRecordV1, CanonicalTextSelectorProjection, ExtractedDocument, TextAnchor, w3c,
 };
@@ -20,15 +7,10 @@ use eidetic::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Stable schema identifier carried by a Moot `Shared` contribution that
-/// points at a [`FleeceAnnotationRecord`].
-/// The document-lanes spelling is retained so existing records keep their identity.
 pub const FLEECE_ANNOTATION_SCHEMA_ID: &str = "mere.document-lanes.FleeceAnnotation/v1";
 
-/// Canonical bytes of the schema codicil describing this bridge's typed payload.
 const FLEECE_ANNOTATION_SCHEMA_PAYLOAD: &[u8] = br#"{"format":"mere-native","schema_id":"mere.document-lanes.FleeceAnnotation/v1","body":{"version":1,"description":"A caller-identified Fleece extraction with a W3C Web Annotation target over its canonical DOM text.","required":["extraction","target","annotation"],"fields":{"extraction":{"type":"object"},"target":{"type":"object"},"annotation":{"type":"object"}}}}"#;
 
-/// The well-known Eidetic schema reference for [`FleeceAnnotationRecord`].
 pub static FLEECE_ANNOTATION_SCHEMA_REF: std::sync::LazyLock<SchemaRef> =
     std::sync::LazyLock::new(|| {
         SchemaRef::from_id(ManifestId::from_hash(Hash::of(
@@ -36,25 +18,12 @@ pub static FLEECE_ANNOTATION_SCHEMA_REF: std::sync::LazyLock<SchemaRef> =
         )))
     });
 
-/// Capture facts that Fleece cannot infer or verify.
-///
-/// `capture_hash` is typed caller-supplied evidence for the immutable acquired
-/// representation. It is intentionally not inferred from Fleece text: the
-/// text is a normalized projection, while the capture may be HTML, WACZ, or a
-/// host-specific immutable resource.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureIdentity {
-    /// The host-resolved canonical source URI, never an unresolved DOM href.
     pub canonical_source: String,
-    /// Caller-supplied identity of the acquired immutable capture.
     pub capture_hash: Hash,
-    /// Versioned caller-owned facts about the acquisition that Fleece cannot
-    /// infer from its DOM input. `None` only represents a record serialized
-    /// before capture evidence existed and is explicitly non-authoritative for
-    /// the absent facts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<CaptureEvidenceV1>,
-    /// Binds the evidence fields together and into the annotation target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence_hash: Option<Hash>,
 }
@@ -64,8 +33,6 @@ impl CaptureIdentity {
         Self::from_evidence(CaptureEvidenceV1::legacy(canonical_source, capture_hash)?)
     }
 
-    /// Preserve acquisition evidence from the host response without importing
-    /// its fetch policy, cache, or transport into Fleece.
     pub fn from_resource_response(
         response: &genet_host_api::ResourceResponse,
         captured_at: Timestamp,
@@ -82,7 +49,6 @@ impl CaptureIdentity {
         )?)
     }
 
-    /// Construct an identity from all caller-owned acquisition facts.
     pub fn from_evidence(evidence: CaptureEvidenceV1) -> Result<Self> {
         evidence.validate_integrity()?;
         let evidence_hash = evidence.integrity_hash()?;
@@ -117,26 +83,15 @@ impl CaptureIdentity {
     }
 }
 
-/// Which DOM representation Fleece received from its caller.
-///
-/// This records an extraction input, not a policy for producing one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureDomMode {
-    /// Fleece received a DOM made directly from the acquired source bytes.
     Source,
-    /// Fleece received a DOM after a caller-owned rendering or scripting pass.
     Rendered,
-    /// A caller supplied a DOM whose construction is outside this bridge.
     CallerSupplied,
-    /// Legacy `CaptureIdentity::new` data has no DOM-mode observation.
     Unspecified,
 }
 
-/// Versioned caller-owned facts about one acquired document representation.
-///
-/// The optional manifest identities name durable raw and replay material when
-/// a caller has saved it. They never direct fetching, replay, or cache policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureEvidenceV1 {
     pub version: u8,
@@ -149,27 +104,14 @@ pub struct CaptureEvidenceV1 {
     pub replay_manifest: Option<ManifestId>,
 }
 
-/// The durable subset of one Fleece extraction needed to reopen an annotation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FleeceExtractionRecord {
-    /// Caller-owned resolved source and capture evidence.
     pub capture: CaptureIdentity,
-    /// Eidetic's BLAKE3 hash of Fleece's preserved canonical text, checked
-    /// before an annotation is accepted.
-    ///
-    /// This is Eidetic's BLAKE3 content hash. It is deliberately distinct from
-    /// Fleece's SHA-256 `canonical_text_iri` in [`Self::canonical_text_record`].
     pub canonical_text_hash: Hash,
-    /// Fleece's stable preservation contract, including the canonical-text
-    /// resource identity, profile, normalization, language/direction evidence,
-    /// and reader anchors.
     pub canonical_text_record: CanonicalTextRecordV1,
 }
 
 impl FleeceExtractionRecord {
-    /// Preserve the Fleece result together with facts Fleece intentionally does
-    /// not own. The Fleece preservation record supplies the extraction profile,
-    /// normalization, and canonical-text resource identity.
     pub fn from_fleece(capture: CaptureIdentity, document: &ExtractedDocument) -> Result<Self> {
         let canonical_text_record = CanonicalTextRecordV1::from_document(document);
         canonical_text_record.validate().map_err(|error| {
@@ -213,34 +155,25 @@ fn validate_canonical_source(source: &str) -> Result<()> {
     })
 }
 
-/// A W3C `SpecificResource` target with Fleece's sibling selectors.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebAnnotationTarget {
     #[serde(rename = "type")]
     pub target_type: String,
-    /// The immutable canonical text resource, so Fleece's code-point offsets
-    /// have one unambiguous source stream.
     pub source: ExternalWebResource,
-    /// The acquired page that supplied the canonical text resource.
     pub scope: String,
     pub selector: Vec<serde_json::Value>,
-    /// Eidetic extension: capture identity is distinct from the source URI.
     #[serde(rename = "captureHash")]
     pub capture_hash: Hash,
-    /// Eidetic extension: binds versioned caller capture evidence when the
-    /// record retained it. Absent only for legacy records with no such facts.
     #[serde(
         rename = "captureEvidenceHash",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub capture_evidence_hash: Option<Hash>,
-    /// Eidetic extension: declares the exact text the selectors are measured on.
     #[serde(rename = "canonicalTextHash")]
     pub canonical_text_hash: Hash,
 }
 
-/// A W3C External Web Resource describing the selector source stream.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalWebResource {
     #[serde(rename = "id")]
@@ -248,9 +181,6 @@ pub struct ExternalWebResource {
     pub format: String,
 }
 
-// Capture addresses include the serialized JSON. Match v1's alphabetical
-// object keys even when another dependency enables serde_json/preserve_order.
-// Sort only freshly built values, never a target read from storage.
 fn selector_json(name: &str, selector: impl Serialize) -> Result<serde_json::Value> {
     let mut value = serde_json::to_value(selector)
         .map_err(|error| eidetic::Error::new(format!("{name} selector JSON: {error}")))?;
@@ -295,7 +225,6 @@ impl WebAnnotationTarget {
     }
 }
 
-/// A complete JSON-LD Web Annotation envelope, including the capture bindings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebAnnotationEnvelope {
     #[serde(rename = "@context")]
@@ -333,8 +262,6 @@ impl WebAnnotationEnvelope {
     }
 }
 
-/// The typed Eidetic payload: extraction evidence, W3C target, and its exact
-/// JSON-LD envelope travel together so reopening can validate all three.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FleeceAnnotationRecord {
     pub extraction: FleeceExtractionRecord,
@@ -348,7 +275,6 @@ impl TypedPayload for FleeceAnnotationRecord {
     }
 }
 
-/// Seed the bridge schema codicil. Idempotent, like Eidetic's browsing schema.
 pub async fn bootstrap_fleece_annotation_schema(store: &mut dyn eidetic::Store) -> Result<()> {
     let id = FLEECE_ANNOTATION_SCHEMA_REF.0;
     if eidetic::manifest::load_manifest(store, id).await?.is_some() {
@@ -388,8 +314,6 @@ pub async fn bootstrap_fleece_annotation_schema(store: &mut dyn eidetic::Store) 
     .await
 }
 
-/// Save an internally validated annotation record as an Eidetic `LocalOnly`
-/// typed payload. Broader publication must be explicit at a higher layer.
 pub async fn save_fleece_annotation(
     store: &mut dyn eidetic::Store,
     record: &FleeceAnnotationRecord,
@@ -429,8 +353,6 @@ pub async fn save_fleece_annotation(
     Ok(id)
 }
 
-/// Load a typed annotation record and reject tampered text, selector, target,
-/// or JSON-LD envelope facts before returning it to the caller.
 pub async fn load_fleece_annotation(
     store: &mut dyn eidetic::Store,
     id: ManifestId,

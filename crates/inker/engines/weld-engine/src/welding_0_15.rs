@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0.
-
-//! Direct, version-pinned adapter for Welding 0.15.
-//!
-//! Runtime initialization, subprocess dispatch, profiles, producer creation,
-//! and native-frame import caches remain host policy in [`crate::WeldProducerFactory`].
-
 use inker::{
     Cookie as InkerCookie, CookieAttributeCapabilities, CookieCapabilities,
     CursorShape as InkerCursorShape, DataTransferItem, DocumentCapabilities, DocumentFindDirection,
@@ -33,7 +24,6 @@ use welding_0_15::{
 
 use crate::{WeldFrame, WeldSurface};
 
-/// Welding's owned native frame, retained intact until the host imports it.
 pub struct WeldingNativeFramePayload {
     frame: NativeFrame,
 }
@@ -67,11 +57,6 @@ impl OwnedSurfaceFrame for WeldingNativeFramePayload {
     }
 }
 
-/// Recover Welding's owned native frame for the host's selected importer.
-///
-/// # Errors
-/// A mismatched payload returns the complete surface frame so its ownership
-/// obligation remains intact.
 pub fn into_welding_native_frame(frame: SurfaceFrame) -> Result<NativeFrame, SurfaceFrame> {
     let SurfaceFrame {
         texture,
@@ -94,7 +79,6 @@ pub fn into_welding_native_frame(frame: SurfaceFrame) -> Result<NativeFrame, Sur
     }
 }
 
-/// Welding's imported popup-widget texture, already on the host's device.
 pub struct WeldingPopupTexturePayload {
     texture: ImportedTexture,
 }
@@ -124,13 +108,8 @@ impl OwnedSurfaceFrame for WeldingPopupTexturePayload {
     }
 }
 
-/// Payload kind of a popup frame from [`WeldingSurface`].
 pub const POPUP_TEXTURE_KIND: &str = "welding-0.15.popup-texture";
 
-/// Recover the imported popup texture.
-///
-/// # Errors
-/// A mismatched payload returns the frame intact.
 pub fn into_welding_popup_texture(frame: SurfaceFrame) -> Result<ImportedTexture, SurfaceFrame> {
     let SurfaceFrame {
         texture,
@@ -162,10 +141,8 @@ fn map_rect(rect: PopupRect) -> inker::SurfaceRect {
     }
 }
 
-/// Thin direct adapter over a host-constructed Welding producer.
 pub struct WeldingSurface {
     producer: Box<dyn CefSurfaceProducer>,
-    /// Popup paints and supplier-selected software frames use the host device.
     host: Option<HostWgpuContext>,
     accepts_ime: bool,
     active_find_query: Option<DocumentFindQuery>,
@@ -174,11 +151,6 @@ pub struct WeldingSurface {
 }
 
 impl WeldingSurface {
-    /// Bind a host-constructed producer with the exact config used to create it.
-    ///
-    /// The config is required because Welding reports build support while
-    /// Inker reports instance capability. The host remains responsible for
-    /// constructing both objects from the same policy decision.
     pub fn new(producer: Box<dyn CefSurfaceProducer>, config: &CefSurfaceConfig) -> Self {
         let native = producer.capabilities();
         let accepts_ime = native.accelerated_paint_available || native.cpu_paint_available;
@@ -197,8 +169,6 @@ impl WeldingSurface {
         }
     }
 
-    /// Bind the device for popup widgets and native software paints. Without
-    /// it, widgets are unavailable and the host receives CPU frames unchanged.
     pub fn with_popup_host(mut self, host: HostWgpuContext) -> Self {
         self.host = Some(host);
         if matches!(self.capabilities.popups, WebFeatureStatus::Partial { .. }) {
@@ -224,7 +194,6 @@ impl WeldSurface for WeldingSurface {
     }
 
     fn acquire_frame(&mut self) -> Result<Option<WeldFrame>, SurfaceError> {
-        // acquire_native_frame() drops transfer errors as "no new paint".
         let Some(native) = self
             .producer
             .try_acquire_native_frame()
@@ -354,9 +323,6 @@ impl WeldSurface for WeldingSurface {
             .map_err(map_error)?;
         if event.pressed {
             let text = event.text.as_deref().unwrap_or("");
-            // Welding's CHAR bridge casts a Rust char to one CEF char16.
-            // Preserve supplementary scalars and their surrounding sequence
-            // as one committed string rather than sending truncated CHARs.
             if text.chars().any(|ch| ch.len_utf16() > 1) {
                 return self.producer.ime_commit_text(text).map_err(map_error);
             }
@@ -373,8 +339,6 @@ impl WeldSurface for WeldingSurface {
         let direction = match reason {
             FocusReason::Tab => FocusDirection::Forward,
             FocusReason::ShiftTab => FocusDirection::Backward,
-            // Welding's direction is retained for host vocabulary parity, but
-            // CEF's set_focus call only consumes the focused boolean.
             FocusReason::Mouse | FocusReason::Programmatic => FocusDirection::Forward,
         };
         self.producer.move_focus(direction).map_err(map_error)
@@ -387,7 +351,6 @@ impl WeldSurface for WeldingSurface {
     fn notify_ime(&mut self, event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
         match event {
             inker::SurfaceImeEvent::Preedit { text, selection } => {
-                // Welding 0.15 passes both endpoints unmodified to cef_range_t.
                 let range = inker::SurfaceImeEvent::preedit_utf16(&text, selection)?;
                 self.producer.ime_set_composition(&text, range)
             },

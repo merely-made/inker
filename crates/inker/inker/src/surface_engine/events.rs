@@ -1,8 +1,4 @@
-//! Producer event vocabulary: navigation, cookies, capabilities and settings.
-
 use super::*;
-
-// ── Producer event vocabulary ──────────────────────────────────────────────
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NavigationEvent {
@@ -29,7 +25,6 @@ pub enum CursorShape {
     Hidden,
 }
 
-/// A message posted from the page via the JS bridge (postMessage-style).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebMessage {
     pub tag: String,
@@ -43,10 +38,6 @@ pub enum SameSite {
     None,
 }
 
-/// HTTP cookie payload used at the generic web-surface boundary.
-///
-/// This mirrors the engine-agnostic verso cookie shape so a compatibility flip
-/// does not lose cookie metadata before it reaches a concrete web backend.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Cookie {
     pub name: String,
@@ -167,8 +158,6 @@ impl Default for DragDropCapabilities {
     }
 }
 
-/// Runtime feature descriptor for web-surface capabilities that vary by
-/// backend instance rather than by the Rust type alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebSurfaceCapabilities {
     pub backend_name: String,
@@ -177,8 +166,6 @@ pub struct WebSurfaceCapabilities {
     pub cookie: CookieCapabilities,
     pub script: ScriptCapabilities,
     pub pointer: PointerInputCapabilities,
-    /// The shared document-facing capability subset. This is the sole
-    /// authority for hosted find, page zoom, capture, and navigation status.
     pub document: DocumentCapabilities,
     pub pdf: WebFeatureStatus,
     pub downloads: WebFeatureStatus,
@@ -224,8 +211,6 @@ impl Default for WebSurfaceCapabilities {
     }
 }
 
-/// Engine-owned file transfer. IDs are local to the producer, not the
-/// process. A destination is not evidence that a file finished writing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SurfaceDownloadEvent {
     Started {
@@ -262,21 +247,15 @@ pub enum WebSurfaceEvent {
     LoadProgress {
         value: f32,
     },
-    /// Retained find state from an engine-managed page search.
     DocumentFindChanged(DocumentFindState),
-    /// Completion of a request accepted by [`WebSurface::request_page_capture`].
-    /// Errors retain the host-minted id so a host can settle the correct
-    /// provenance record.
     PageCaptureCompleted {
         id: PageCaptureRequestId,
         result: Result<PageCaptureOutput, SurfaceError>,
     },
-    /// Completion of an accepted cookie-read command.
     CookiesCompleted {
         id: WebRequestId,
         result: Result<Vec<Cookie>, SurfaceError>,
     },
-    /// Completion of an accepted result-bearing script command.
     ScriptCompleted {
         id: WebRequestId,
         result: Result<String, SurfaceError>,
@@ -304,8 +283,6 @@ pub enum WebSurfaceEvent {
         link_url: Option<String>,
         image_url: Option<String>,
     },
-    /// A page began a drag. The host owns placement and the native drag loop;
-    /// it must eventually answer through `finish_drag_source`.
     PageDragStarted {
         data_transfer: DataTransfer,
         position: PhysicalPosition,
@@ -319,20 +296,15 @@ pub enum WebSurfaceEvent {
         message: String,
     },
     WebMessage(WebMessage),
-    /// A dispatched find failed asynchronously, distinct from zero matches.
     DocumentFindFailed {
         query: DocumentFindQuery,
         reason: String,
     },
 }
 
-// ── Settings ───────────────────────────────────────────────────────────────
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SurfaceSettings {
-    /// Background fill color (RGBA). Informs pre-composited transparency.
     pub background_color: [u8; 4],
-    /// Zoom factor (1.0 = 100 %).
     pub zoom_factor: f64,
     pub dev_tools: bool,
 }

@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Top-level document layout — dispatches per [`Block`] variant
-//! and stacks the resulting blocks vertically inside the viewport.
-//!
-//! v1 is a simple top-down stack with no float / no inline-image flow /
-//! no scrolling. Width fills the available content width; height grows
-//! to fit content (may exceed `viewport.height`).
-
 use parley::segmenter_dictionaries::{DictionaryBlob, SegmenterDictionaries};
 use std::collections::HashMap;
 
@@ -31,30 +18,14 @@ use crate::types::{
     RenderedBlock, RenderedBlockKind, SemanticInteractionId, Size, Viewport,
 };
 
-/// A laid-out document: the serializable [`DocumentRenderPacket`] plus the
-/// out-of-band [`FontTable`] sidecar carrying the `parley::FontData` each
-/// `GlyphRun` was shaped against. The packet alone is the portable,
-/// serializable shape; `fonts` holds `Arc`-cheap face handles whose owned
-/// bytes materialize only at the `paint_list_api` boundary (the
-/// `PaintList`'s font side-table). See [`crate::font_table`].
 #[derive(Clone, Debug)]
 pub struct LaidOutDocument {
     pub searchable: Vec<crate::text::SearchableText>,
     pub packet: DocumentRenderPacket,
     pub fonts: FontTable,
-    /// Segmenter dictionaries the text met and the layout did not have; a
-    /// host that loads them and lays out again breaks those scripts properly.
     pub wanted_dictionaries: SegmenterDictionaries,
 }
 
-/// Layout entry point. Consumes an `EngineDocument` and a viewport,
-/// produces a [`LaidOutDocument`]: a portable [`DocumentRenderPacket`]
-/// downstream renderers paint, plus the font sidecar that resolves each
-/// run's [`FontFaceId`](crate::FontFaceId) to the real face bytes parley
-/// shaped against.
-///
-/// Collapsible sections take their authored state; see
-/// [`layout_document_with_folds`].
 pub fn layout_document(
     document: &EngineDocument,
     viewport: Viewport,
@@ -63,11 +34,6 @@ pub fn layout_document(
     layout_document_with_folds(document, viewport, style, &FoldState::default())
 }
 
-/// Lay out under a reader's fold state. Blocks inside a closed extent are
-/// skipped but still reserve their link identities, so identity does not
-/// depend on fold state. Each collapsible heading gains its style-sheet
-/// marker and an [`InteractionKind::Fold`] region. A navigation table that
-/// no longer describes the blocks is ignored.
 pub fn layout_document_with_folds(
     document: &EngineDocument,
     viewport: Viewport,
@@ -77,8 +43,6 @@ pub fn layout_document_with_folds(
     layout_document_with_folds_and_fonts(document, viewport, style, folds, &[])
 }
 
-/// Lay out with explicit host-held fonts, including browser hosts without
-/// system font access. The selected face bytes travel with the glyph packet.
 pub fn layout_document_with_folds_and_fonts(
     document: &EngineDocument,
     viewport: Viewport,
@@ -90,10 +54,6 @@ pub fn layout_document_with_folds_and_fonts(
         .expect("empty generic font ledger")
 }
 
-/// Lay out with explicit host generic bindings. The selected bytes ride in
-/// the ordinary font sidecar; no authored family/style is rewritten.
-/// `dictionaries` are the segmenter dictionaries the host has loaded (see
-/// [`LaidOutDocument::wanted_dictionaries`]).
 pub fn layout_document_with_folds_and_font_resources(
     document: &EngineDocument,
     viewport: Viewport,
@@ -114,8 +74,6 @@ pub fn layout_document_with_folds_and_font_resources(
             None,
         );
     }
-    // The document's own scheme classifies its links as in-protocol vs
-    // external for the `⇒` / `→` adornment.
     let base_scheme = crate::style_sheet::url_scheme(&document.address).map(str::to_string);
     let navigation = &document.navigation;
     let current = navigation.is_current(&document.blocks);
@@ -146,9 +104,6 @@ pub fn layout_document_with_folds_and_font_resources(
     Ok(layouter.finish())
 }
 
-/// Build the parley block base from a resolved role style: the role's
-/// typography, base text `color`, and `wrap` policy.
-/// Spans with every soft break made a line break (`SoftBreak::Preserve`).
 fn preserve_soft_breaks(spans: &[InlineSpan]) -> Vec<InlineSpan> {
     spans
         .iter()
@@ -187,10 +142,6 @@ fn preserve_soft_breaks(spans: &[InlineSpan]) -> Vec<InlineSpan> {
         .collect()
 }
 
-/// A menu's rows as spans for one monospace block: each row is its type
-/// label padded to the widest label, a space, then its label, a link when the
-/// row has a target. Info rows pad an empty label, so their text lines up with
-/// the other rows' labels.
 fn menu_spans(rows: &[MenuRow]) -> Vec<InlineSpan> {
     let width = rows
         .iter()
@@ -244,19 +195,11 @@ struct DocumentLayouter<'a> {
     interactions: Vec<InteractionRegion>,
     searchable: Vec<crate::text::SearchableText>,
     max_x: f32,
-    /// Interns parley's chosen face per run; sealed into the
-    /// [`LaidOutDocument`]'s [`FontTable`] sidecar at `finish`.
     fonts: FontInterner,
-    /// The document's own URL scheme, for classifying links (in-protocol vs
-    /// external) when adorning them. `None` for schemeless addresses.
     base_scheme: Option<String>,
-    /// Next opaque identity for a logical link in this lowered document.
-    /// Wrapped rectangles reserve only one identity and share it.
     next_link_identity: SemanticInteractionId,
     alignment: BlockAlignment,
-    /// Whether in-page targets index this document's blocks.
     in_page_current: bool,
-    /// Fold index and state while laying out a collapsible heading.
     fold_heading: Option<(usize, bool)>,
 }
 
@@ -302,7 +245,6 @@ impl<'a> DocumentLayouter<'a> {
             self.base_scheme.as_deref(),
         );
         if !self.in_page_current {
-            // Indices from another document's table must not scroll this one.
             for link in &mut flattened.links {
                 if let InteractionKind::InPage { block, fragment } = &mut link.kind {
                     *block = None;
@@ -313,7 +255,6 @@ impl<'a> DocumentLayouter<'a> {
         flattened
     }
 
-    /// The link identities `render_block` reserves for `block`.
     fn link_identities(&self, block: &Block) -> usize {
         let links = |spans: &[InlineSpan]| self.flatten(spans).links.len();
         match block {
@@ -348,7 +289,6 @@ impl<'a> DocumentLayouter<'a> {
             | Block::Rule
             | Block::MetadataRow { .. }
             | Block::Badge { .. } => 0,
-            // An unknown kind renders as a placeholder badge, which has no link.
             _ => 0,
         }
     }
@@ -361,8 +301,6 @@ impl<'a> DocumentLayouter<'a> {
         (self.column_width() - (indent_level as f32) * self.style.indent_per_level).max(0.0)
     }
 
-    /// The body column's actual width, bounded by the viewport's padding and
-    /// an optional reader-mode measure.
     fn column_width(&self) -> f32 {
         let available = (self.viewport.width - 2.0 * self.style.horizontal_padding).max(0.0);
         self.style
@@ -371,8 +309,6 @@ impl<'a> DocumentLayouter<'a> {
             .unwrap_or(available)
     }
 
-    /// The body column is centred only when it has been capped. Without a
-    /// cap, this remains exactly the historic horizontal padding.
     fn column_left(&self) -> f32 {
         ((self.viewport.width - self.column_width()) * 0.5).max(self.style.horizontal_padding)
     }
@@ -477,7 +413,6 @@ impl<'a> DocumentLayouter<'a> {
             },
             Block::Badge { text } => Some(self.render_badge(source_index, indent_level, text)),
             Block::Menu { rows } => Some(self.render_menu(source_index, indent_level, rows)),
-            // A kind this layout does not know yet stays visible, named.
             other => Some(self.render_badge(
                 source_index,
                 indent_level,
@@ -485,10 +420,6 @@ impl<'a> DocumentLayouter<'a> {
             )),
         }
     }
-
-    // -------------------------------------------------------------------
-    // Block renderers
-    // -------------------------------------------------------------------
 
     fn finish(self) -> LaidOutDocument {
         let total_height = self.cursor_y + self.style.vertical_padding;
@@ -510,9 +441,6 @@ impl<'a> DocumentLayouter<'a> {
     }
 }
 
-/// Shift each laid-out line into its table cell according to the column's
-/// alignment. Parley remains start-aligned for ordinary document blocks;
-/// table cells translate the shaped output and hit regions together.
 fn align_table_cell(
     laid_out: &mut LaidOutText,
     cell_left: f32,

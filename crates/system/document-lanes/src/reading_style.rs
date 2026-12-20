@@ -1,19 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The lanes' own reading intent, reading anchor and reader styles (engine split
-//! plan D16). Hosts persist and theme these their own way and convert at the
-//! edge; nothing here names a host's settings types.
 use std::collections::BTreeMap;
 
-/// Reading intent for one projection: type size and measure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingPreferences {
     pub text_size: u16,
-    /// Measure in ems, so changing type size retains the intended line length.
     pub column_em: u16,
 }
 impl Default for ReadingPreferences {
@@ -47,7 +36,6 @@ impl ReadingPreferences {
             .clamp(i32::from(Self::MIN_COLUMN), i32::from(Self::MAX_COLUMN))
             as u16;
     }
-    /// The reader styles this intent implies: only the reading size.
     pub fn styles(self) -> ReaderStyles {
         let mut value = ReaderStyles::default();
         value
@@ -66,8 +54,6 @@ impl ReadingPreferences {
     }
 }
 
-/// A bounded text quote at the leading visible line. Geometry is only a fallback
-/// for the identical source revision; a changed source must resolve the quote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadingAnchor {
     pub source: String,
@@ -98,7 +84,6 @@ impl ReadingAnchor {
     }
 }
 
-/// The document roles a host may restyle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReaderRole {
     Reading,
@@ -107,9 +92,6 @@ pub enum ReaderRole {
     Label,
 }
 
-/// One role's authored face. `family` is a CSS family list the host has
-/// already resolved (its fallback included); absent fields leave the
-/// document's baseline untouched. Sizes are CSS pixels; line height is unitless.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReaderFontStyle {
     pub family: Option<String>,
@@ -140,7 +122,6 @@ impl ReaderFontStyle {
     }
 }
 
-/// Reader styles by role.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReaderStyles(pub BTreeMap<ReaderRole, ReaderFontStyle>);
 impl ReaderStyles {

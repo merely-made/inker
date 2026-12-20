@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The links an HTML page carries, resolved against its address. Extraction
-//! only: what a caller does with them (a crawl frontier, a host's suggestions)
-//! is the caller's policy. Builds for wasm, unlike `crawl`.
-
-/// The page's links, resolved against `page_url` and deduplicated in document
-/// order, for an HTML or XHTML `content_type`; empty for any other type or an
-/// unparsable address. Fragment-only links to the page itself are dropped.
 pub fn html_links(page_url: &str, content_type: Option<&str>, body: &str) -> Vec<String> {
     let Some(document) = crate::html_doc::parse_declared_html(content_type, body) else {
         return Vec::new();

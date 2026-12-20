@@ -1,51 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Goal-directed traversal over sources a host already retains.
-//!
-//! [`run_retained_traversal`] plugs Eidetic's model-free [`GoalAssessor`] into
-//! [`run_traversal`](crate::traversal::run_traversal). The host supplies a
-//! [`RetainedProvider`] that maps a source (and optional version) to text it
-//! already holds plus outgoing links. The provider is a read of retained
-//! state: nothing here fetches, resolves a URL, opens a transport or writes.
-//!
-//! # Identity mapping
-//!
-//! A [`RecallSourceId`] `{kind, owner, source, node}` and a [`ContentRef`]
-//! `{source_id, node_id, version}` convert explicitly and reversibly with
-//! [`content_ref`] and [`recall_source`]:
-//!
-//! * `ContentRef.source_id` is the JSON array `[kind, owner]`, for example
-//!   `["page_text","session-1"]` or `["clip",null]`;
-//! * `ContentRef.node_id` is the JSON array `[source, node]`, for example
-//!   `["https://example.test/a",null]`;
-//! * `ContentRef.version` is the retained version (`None` means "whichever
-//!   version the host retains", and is resolved by the provider).
-//!
-//! JSON quoting keeps the encoding injective whatever the strings contain.
-//! A reference that is not in this form decodes to `None`.
-//!
-//! # Versions
-//!
-//! A reference naming a version is observed only if the retained text carries
-//! exactly that version; any other version is refused as
-//! [`RetainedFailure::VersionMismatch`]. A reference without a version accepts
-//! the provider's version, which every visit then reports.
-//!
-//! # Budgets
-//!
-//! [`RetainedLimits`] adds a request budget and a byte budget to the
-//! traversal policy. `TraversalStop` has no variant for either and its
-//! observed type is generic over content size, so the adapter enforces both
-//! through the traversal's cancellation seam and reports the cause as
-//! [`RetainedStop`]. Requests count provider lookups (as `max_nodes` does);
-//! bytes count UTF-8 bytes of retained body plus title that were admitted. An
-//! observation that would exceed the remaining bytes is refused, recorded as
-//! [`RetainedFailure::ByteBudget`], and ends the traversal.
-
 use crate::traversal::{
     ContentObservation, ContentRef, GoalDecision, TraversalCandidate, TraversalGoal,
     TraversalPolicy, TraversalReport, TraversalStop, run_traversal,
@@ -60,24 +12,19 @@ use std::collections::HashMap;
 mod goal;
 pub use goal::{RetainedGoal, SelectionTrace};
 
-/// A link out of a retained source, as the host already holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetainedLink {
     pub source: RecallSourceId,
     pub version: Option<String>,
-    /// Link text or title the host retains; used only to rank candidates.
     pub label: Option<String>,
 }
 
-/// What a host retains for one source: its text and its outgoing links.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetainedObservation {
     pub text: RetainedSourceText,
     pub links: Vec<RetainedLink>,
 }
 
-/// A read-only view of retained sources. Implementations must not fetch,
-/// resolve or refresh; return `None` for anything not already retained.
 pub trait RetainedProvider {
     fn retained(
         &mut self,
@@ -99,19 +46,15 @@ where
     }
 }
 
-/// A traversal start point.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetainedSeed {
     pub source: RecallSourceId,
     pub version: Option<String>,
 }
 
-/// Request and byte limits, in addition to [`TraversalPolicy`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetainedLimits {
-    /// Provider lookups, including ones that find nothing.
     pub max_requests: usize,
-    /// UTF-8 bytes of retained body and title admitted across all visits.
     pub max_bytes: usize,
 }
 
@@ -124,22 +67,15 @@ impl Default for RetainedLimits {
     }
 }
 
-/// Why a retained lookup was not observed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RetainedFailure {
-    /// The host retains nothing for the reference.
     Missing,
-    /// The reference names one version and the host retains another.
     VersionMismatch { requested: String, retained: String },
-    /// The provider returned text for a different source.
     SourceMismatch,
-    /// The text exceeds the goal settings' `max_text_chars`.
     Oversized,
-    /// Observing the text would exceed the byte budget.
     ByteBudget { needed: usize, remaining: usize },
 }
 
-/// Why a retained traversal ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RetainedStop {
     Exhausted,
@@ -165,23 +101,17 @@ impl From<TraversalStop> for RetainedStop {
     }
 }
 
-/// The in-process result: the raw traversal (with retained text) and the
-/// goal record. Use [`Self::receipt`] for a serializable citation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RetainedTraversalReport {
     pub traversal: TraversalReport<RetainedSourceText, RetainedFailure>,
     pub goal: GoalRecord,
-    /// The model record, when a model driver ran beside S1 (`goal` is then
-    /// S1's record, unchanged).
     pub model: Option<ModelGoalRecord>,
-    /// Each selection's offered candidates and the one taken, in lookup order.
     pub selections: Vec<SelectionTrace>,
     pub stop: RetainedStop,
     pub requests: usize,
     pub bytes: usize,
 }
 
-/// Counts of candidates left out, mirroring `TraversalOmissions`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OmissionCounts {
     pub depth: usize,
@@ -190,7 +120,6 @@ pub struct OmissionCounts {
     pub duplicates: usize,
 }
 
-/// One observed source, citing the retained version that was read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VisitReceipt {
     pub source: RecallSourceId,
@@ -202,7 +131,6 @@ pub struct VisitReceipt {
     pub verdict: GoalVerdict,
 }
 
-/// One lookup that was not observed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FailureReceipt {
     pub source: RecallSourceId,
@@ -211,9 +139,6 @@ pub struct FailureReceipt {
     pub failure: RetainedFailure,
 }
 
-/// The serializable account of a run. It carries no retained text: source
-/// versions and hashes identify what was read, and the [`GoalRecord`] holds
-/// the reasons behind every selection and assessment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RetainedTraversalReceipt {
     pub stop: RetainedStop,
@@ -223,7 +148,6 @@ pub struct RetainedTraversalReceipt {
     pub failures: Vec<FailureReceipt>,
     pub omissions: OmissionCounts,
     pub goal: GoalRecord,
-    /// Present when a model ran beside S1; absent from the S1-only receipt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelGoalRecord>,
 }
@@ -278,7 +202,6 @@ impl RetainedTraversalReport {
     }
 }
 
-/// Encode a source and optional version as a traversal reference.
 pub fn content_ref(source: &RecallSourceId, version: Option<&str>) -> ContentRef {
     let kind = serde_json::to_value(&source.kind).unwrap_or(serde_json::Value::Null);
     ContentRef {
@@ -288,7 +211,6 @@ pub fn content_ref(source: &RecallSourceId, version: Option<&str>) -> ContentRef
     }
 }
 
-/// Decode a reference made by [`content_ref`]; `None` for any other form.
 pub fn recall_source(reference: &ContentRef) -> Option<RecallSourceId> {
     let (kind, owner): (RecallSourceKind, Option<String>) =
         serde_json::from_str(&reference.source_id).ok()?;
@@ -330,7 +252,6 @@ fn decision_of(verdict: GoalVerdict) -> GoalDecision {
     }
 }
 
-/// Mutable state of one run, shared by the traversal's four seams.
 struct Run<'a, P, G> {
     provider: RefCell<&'a mut P>,
     assessor: RefCell<G>,
@@ -419,17 +340,12 @@ impl<P: RetainedProvider, G: RetainedGoal> Run<'_, P, G> {
     }
 
     fn assess(&self, observation: &ContentObservation<RetainedSourceText>) -> GoalDecision {
-        // Oversized text was refused in `observe`, so this refusal cannot occur.
         self.assessor
             .borrow_mut()
             .assess(&observation.content)
             .map_or(GoalDecision::Continue, decision_of)
     }
 
-    /// `run_traversal` calls its cancellation seam before and after each
-    /// lookup. The call that directly follows a lookup honours only the host's
-    /// cancellation and a refused over-budget observation, so a visit that
-    /// exactly reaches a budget is still assessed.
     fn should_stop(&self, host_cancelled: bool) -> bool {
         let after_lookup = self.just_observed.replace(false);
         let hit = if host_cancelled {
@@ -452,15 +368,6 @@ impl<P: RetainedProvider, G: RetainedGoal> Run<'_, P, G> {
     }
 }
 
-/// Walk retained sources from `seeds` toward `goal`.
-///
-/// Everything that goes wrong during the walk (missing text, version mismatch,
-/// budgets) is recorded in the report.
-///
-/// # Errors
-///
-/// Returns the assessor's message when the goal is empty, oversized or has no
-/// searchable term, or when `settings` are unusable. Nothing is looked up then.
 pub fn run_retained_traversal(
     provider: &mut impl RetainedProvider,
     seeds: impl IntoIterator<Item = RetainedSeed>,
@@ -474,10 +381,6 @@ pub fn run_retained_traversal(
     Ok(run_retained_traversal_with(provider, seeds, goal, assessor, policy, limits, cancelled).0)
 }
 
-/// [`run_retained_traversal`] with the caller's goal driver, for example a
-/// `ModelGoalAssessor` built over the same goal. The same bounded walk runs;
-/// the driver comes back so a model can be reused. `goal` is the text the
-/// traversal reports as its query; build the driver from the same text.
 pub fn run_retained_traversal_with<G: RetainedGoal>(
     provider: &mut impl RetainedProvider,
     seeds: impl IntoIterator<Item = RetainedSeed>,

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::font_table::FontTable;
 use crate::layout::layout_document;
@@ -27,8 +21,6 @@ fn doc(blocks: Vec<Block>) -> EngineDocument {
     }
 }
 
-/// Lay out + build the paint list, returning both the list and the
-/// font sidecar (so tests can assert shipped faces came from parley).
 fn list_for(blocks: Vec<Block>) -> (InkerPaintList, FontTable) {
     let laid = layout_document(
         &doc(blocks),
@@ -135,9 +127,6 @@ fn decoded_image_emits_draw_image_and_resource_sidecar() {
 
 #[test]
 fn text_emits_drawtext_and_populates_fonts() {
-    // With parley's real face threaded through, a paragraph renders as
-    // real text (DrawText) with zero host font wiring — no placeholder
-    // rect, no resolver.
     let (list, _) = list_for(vec![Block::Paragraph {
         spans: vec![InlineSpan::Text("hello".into())],
     }]);
@@ -147,11 +136,6 @@ fn text_emits_drawtext_and_populates_fonts() {
 
 #[test]
 fn shipped_faces_come_from_the_sidecar() {
-    // Regression guard for the wrong-face-on-fallback bug: every face
-    // shipped in the side-table is byte-identical to a face in the
-    // sidecar (parley's actually-shaped faces), never one re-resolved
-    // from a (family, weight, style) label. Body + monospace exercises
-    // more than one face.
     let (list, fonts) = list_for(vec![
         Block::Paragraph {
             spans: vec![InlineSpan::Text("body text".into())],
@@ -178,12 +162,6 @@ fn shipped_faces_come_from_the_sidecar() {
 
 #[test]
 fn each_run_ships_the_face_it_was_shaped_against() {
-    // The crux of the fix, stated per-run and deterministically: the
-    // bytes shipped for a run's DrawText are exactly the bytes of the
-    // sidecar face its FontFaceId points at — i.e. parley's
-    // actually-shaped face. Glyph ids and shipped face now come from
-    // the same place, so they can't desync (the old bug shipped a
-    // label-re-resolved face that could differ on fallback).
     let laid = layout_document(
         &doc(vec![
             Block::Paragraph {
@@ -199,8 +177,6 @@ fn each_run_ships_the_face_it_was_shaped_against() {
     );
     let list = paint_list_from_packet(&laid.packet, &laid.fonts, &ColorVocabulary::default());
 
-    // Flat doc → glyph runs and DrawText commands correspond 1:1 in
-    // emission order.
     let runs: Vec<GlyphRun> = laid
         .packet
         .blocks
@@ -260,9 +236,6 @@ fn rule_emits_line_command_in_rule_color() {
 
 #[test]
 fn draw_text_carries_per_run_role_color() {
-    // Text color now rides on each glyph run (baked from the sheet at
-    // layout), not a single ColorVocabulary lookup: a heading lowers in
-    // heading_text, a paragraph in body_text.
     let palette = DocumentStyleSheet::default().colors;
     let laid = layout_document(
         &doc(vec![
@@ -299,8 +272,6 @@ fn draw_text_carries_per_run_role_color() {
 
 #[test]
 fn group_recurses_into_children() {
-    // Each list item is a paragraph → real text now (not a placeholder
-    // rect), so at least two DrawText commands.
     let (list, _) = list_for(vec![Block::List {
         ordered: false,
         items: vec![
@@ -317,8 +288,6 @@ fn group_recurses_into_children() {
 
 #[test]
 fn repeated_runs_share_one_font_side_table_entry() {
-    // Two body paragraphs share one parley face → interned once; both
-    // DrawText runs reference the same FontInstanceKey.
     let (list, _) = list_for(vec![
         Block::Paragraph {
             spans: vec![InlineSpan::Text("first".into())],

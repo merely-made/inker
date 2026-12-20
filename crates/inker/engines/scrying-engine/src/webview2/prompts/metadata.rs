@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use url::Url;
 
@@ -34,9 +31,6 @@ pub(super) fn authority(uri: &str) -> Option<String> {
 }
 
 pub(super) fn protection_space(uri: &str, challenge: &str) -> Option<HttpProtectionSpace> {
-    // BasicAuthenticationRequested covers server and proxy prompts, with the
-    // URI of the actual endpoint but no bit identifying the role. Never infer
-    // the role from the current document or attach challenge tokens to events.
     let url = Url::parse(uri).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
@@ -60,8 +54,6 @@ pub(super) fn protection_space(uri: &str, challenge: &str) -> Option<HttpProtect
     })
 }
 
-// Show the explicit leading realm when present. The remainder can include a
-// nonce or a token, which belongs neither in a prompt nor in a trace.
 fn first_realm(parameters: &str) -> Option<String> {
     let (name, value) = parameters.split_once('=')?;
     if !name.trim().eq_ignore_ascii_case("realm") {

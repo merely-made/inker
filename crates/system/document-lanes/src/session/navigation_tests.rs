@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P1 session state over the committed Micron probe pages: fold toggles by
-//! pointer and keyboard, in-page reveals, streamed replacement, resize, focus
-//! and the zero-transport boundary. Asserted by label, never by raw index,
-//! because the diagnostic badge moves indices mid-stream.
-
 use document_canvas::{ColorToken, DocumentStyleSheet, InteractionKind, InteractionRegion, Rect};
 use inker::session_engine::{
     DocumentSession, SessionButtonState, SessionEffect, SessionFocusDirection, SessionFormMethod,
@@ -89,8 +78,6 @@ fn is_open(session: &SmolwebDocumentSession, heading: &str) -> bool {
         .is_open(navigation, fold(session, heading))
 }
 
-/// Lay out at the session viewport and return the retained packet's
-/// top-level bounds for `block`, if it is laid out.
 fn bounds(session: &mut SmolwebDocumentSession, block: usize) -> Option<Rect> {
     let (width, height) = session.viewport;
     let _ = session.content_height(width, height);
@@ -126,7 +113,6 @@ fn link_region(session: &mut SmolwebDocumentSession, text: &str) -> InteractionR
         .unwrap_or_else(|| panic!("no link region {text:?}"))
 }
 
-/// Press the primary button at the region's centre, which must be on screen.
 fn click(session: &mut SmolwebDocumentSession, region: InteractionRegion) -> SessionEffect {
     let x = region.bounds.origin.x + region.bounds.size.width * 0.5 - session.doc.scroll_x();
     let y = region.bounds.origin.y + region.bounds.size.height * 0.5 - session.doc.scroll_y();

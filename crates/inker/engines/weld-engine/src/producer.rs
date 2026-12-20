@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`WeldSurface`] — the host seam over weld's CEF accelerated-OSR producer —
-//! and [`WeldProducer`], the adapter satisfying `inker::SurfaceProducer`.
-
 use inker::{
     Cookie, CursorShape, DocumentFindDirection, DocumentFindQuery, DragEvent, DragOperationSet,
     FocusReason, HttpAuthenticationAnswer, KeyboardEvent, MouseEvent, NativeTextureHandle,
@@ -15,54 +6,18 @@ use inker::{
     WebSurface, WebSurfaceCapabilities, WebSurfaceEvent,
 };
 
-/// A frame produced by a [`WeldSurface`]: the shared GPU texture handle the host
-/// imports, plus all metadata needed for an exact host import.
 pub struct WeldFrame {
-    /// The platform shared-texture handle for the weld-owned copy CEF's
-    /// `OnAcceleratedPaint` produced (Windows: a DX12 shared HANDLE; Linux: a
-    /// DMA-BUF fd; macOS: an IOSurface ref). The host imports it on its own wgpu
-    /// device. Never CEF's callback-scoped handle — weld copies into an owned
-    /// resource inside the callback first.
     pub texture: NativeTextureHandle,
     pub sync: SurfaceSyncHandle,
     pub width: u32,
     pub height: u32,
     pub format: SurfaceTextureFormat,
-    /// Monotonic generation of the owned shared allocation (from welding's
-    /// `NativeFrame::generation`): bumps when weld (re)allocates (first frame /
-    /// resize), constant while it overwrites the same allocation. Maps straight to
-    /// `inker::SurfaceFrame::resource_epoch`, so the host's import cache re-imports
-    /// only when it changes.
     pub resource_epoch: u64,
 }
 
-/// The host-implemented CEF composite: a `welding::CefRuntime` + a
-/// `welding::CefSurfaceProducer` driving Chromium in accelerated OSR. This crate
-/// cannot fabricate it (it does not depend on CEF), so it defines the seam and
-/// the host wires it. The live `welding` calls each method maps to:
-///
-/// - [`resize`](WeldSurface::resize) → `CefSurfaceProducer` resize (CEF
-///   `WasResized`).
-/// - [`acquire_frame`](WeldSurface::acquire_frame) → drain the producer's
-///   `PendingFrameSlot` latest-frame mailbox (Windows uses CEF's message-loop
-///   thread; other platforms tick `CefRuntime::do_message_loop_work()` first).
-/// - [`load_url`](WeldSurface::load_url) / [`load_html`](WeldSurface::load_html)
-///   → CEF `LoadURL` / data URL.
-/// - `notify_*` → CEF `SendMouseClickEvent` / `SendKeyEvent` / etc.
-/// - `poll_*` → drained from the CEF client handlers the host registers.
-///
-/// **Subprocess tax:** building any `WeldSurface` requires the host to have
-/// already called `welding::CefRuntime::execute_process_from` at the very top of
-/// `main()` (CEF re-executes the host binary for its subprocesses). That cannot
-/// live in this crate; it is a precondition of the host's `WeldProducerFactory`.
-///
-/// Not `Send`: CEF browser objects are thread-affine; the host drives one
-/// surface per thread (the `inker::SurfaceProducer` contract).
 pub trait WeldSurface {
     fn resize(&mut self, width: u32, height: u32) -> Result<(), SurfaceError>;
 
-    /// Pump CEF and return the latest frame, if a new one is ready. `Ok(None)`
-    /// when nothing new this tick.
     fn acquire_frame(&mut self) -> Result<Option<WeldFrame>, SurfaceError>;
 
     fn load_url(&mut self, url: &str) -> Result<(), SurfaceError>;
@@ -130,9 +85,6 @@ pub trait WeldSurface {
     fn accepts_ime(&self) -> bool {
         false
     }
-    /// One OS text-composition step for the focused page.
-    /// # Errors
-    /// Unsupported step, invalid selection or native input failure.
     fn notify_ime(&mut self, _event: inker::SurfaceImeEvent) -> Result<(), SurfaceError> {
         Err(SurfaceError::Unsupported(
             "text composition is not wired by this host".into(),
@@ -141,25 +93,16 @@ pub trait WeldSurface {
     fn poll_ime_composition(&mut self) -> Option<inker::SurfaceImeComposition> {
         None
     }
-    /// Physical pixels per display-independent pixel, before page zoom.
-    /// # Errors
-    /// Unsupported, invalid or rejected display scale.
     fn set_scale_factor(&mut self, _scale: f32) -> Result<(), SurfaceError> {
         Err(SurfaceError::Unsupported(
             "display scale is not wired by this host".into(),
         ))
     }
-    /// Whether any view shows this surface; CEF stops painting a hidden one.
-    /// # Errors
-    /// Native visibility is unavailable or the change failed.
     fn set_visible(&mut self, _visible: bool) -> Result<(), SurfaceError> {
         Err(SurfaceError::Unsupported(
             "visibility is not wired by this host".into(),
         ))
     }
-    /// The popup widget's latest paint (`<select>` list, autocomplete).
-    /// # Errors
-    /// A native widget paint could not be acquired or imported.
     fn acquire_popup(&mut self) -> Result<Option<inker::SurfacePopupFrame>, SurfaceError> {
         Ok(None)
     }
@@ -168,14 +111,8 @@ pub trait WeldSurface {
     }
 
     fn poll_cursor_shape(&mut self) -> Option<CursorShape>;
-    /// The one host-facing event stream, preserving callback order across
-    /// navigation, page messages, scripts, and cookies.
     fn poll_web_event(&mut self) -> Option<WebSurfaceEvent>;
 
-    /// The concrete host must project only the CEF operations it actually
-    /// forwards. This is deliberately required rather than a hopeful default:
-    /// an inker-only adapter cannot know whether the host connected the CEF
-    /// callback and control halves of a capability.
     fn web_capabilities(&self) -> WebSurfaceCapabilities;
 
     fn set_cookie(&mut self, _cookie: &Cookie) -> Result<(), SurfaceError> {
@@ -233,7 +170,6 @@ pub trait WeldSurface {
     fn apply_settings(&mut self, settings: &SurfaceSettings) -> Result<(), SurfaceError>;
 }
 
-/// Adapts a `Box<dyn WeldSurface>` onto `inker::SurfaceProducer`.
 pub struct WeldProducer {
     inner: Box<dyn WeldSurface>,
 }
@@ -249,15 +185,11 @@ impl SurfaceProducer for WeldProducer {
         self.inner.resize(width, height)
     }
 
-    /// No-op: CEF renders offscreen and the host composites the imported texture
-    /// at the tile rect, so there is no producer-side on-host visual to offset.
     fn set_offset(&mut self, _x: i32, _y: i32) -> Result<(), SurfaceError> {
         Ok(())
     }
 
     fn acquire_frame(&mut self) -> Result<Option<SurfaceFrame>, SurfaceError> {
-        // WeldFrame maps 1:1 onto SurfaceFrame now that the contract carries
-        // `resource_epoch` (the host's import cache reads it directly).
         Ok(self.inner.acquire_frame()?.map(|f| SurfaceFrame {
             texture: f.texture,
             sync: f.sync,

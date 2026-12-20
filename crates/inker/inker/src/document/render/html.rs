@@ -1,47 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! HTML exporter — the universal-browser projection beside `to_markdown` /
-//! `to_gemini` / `to_knot` / `to_gophermap` / `to_text`.
-//!
-//! Emits a body **fragment**, not a page: no doctype, `<html>`, `<head>`,
-//! or styling. The caller owns the page shell. Like the sibling exporters
-//! it renders blocks only — the title lives in frontmatter (`to_knot`) or
-//! the document's own heading, never invented here.
-//!
-//! This is the projection that lets a knot travel to clients with no
-//! nematic engine (a stock phone browser): protocol blocks that were
-//! expanded from gemtext / gopher / feed fences render as ordinary HTML
-//! while the authored knot keeps them in their idiomatic form.
-//!
-//! Mapping rules, documented where they bite:
-//!
-//! - All text and attribute values are HTML-escaped; a document can never
-//!   inject markup through content.
-//! - Semantic variants keep their intent as class names (`feed-header`,
-//!   `feed-entry`, `metadata-row`, `badge`) so a page shell can style them;
-//!   `MetadataRow` renders as a definition-list row, matching the
-//!   projection guidance on the block itself.
-//! - A `Link`'s open predicate (statements-over-schema `rel`) is carried as
-//!   a `data-predicate` attribute — meaning is preserved without inventing
-//!   an HTML `rel` token the IRI isn't.
-//! - Source presentation wrappers retain block alignment/depth and inline
-//!   colors, backgrounds, and underlines as `data-source-*` facts plus a
-//!   browser-native CSS fallback. A page shell may override those styles for
-//!   reader accessibility without losing the underlying text or links.
-//! - Table column alignment becomes an inline `text-align` style.
-
 use super::super::{
     Block, BlockAlignment, BlockPresentation, EngineDocument, InlinePresentation, InlineSpan,
     MenuRow, TableAlignment,
 };
 
 impl EngineDocument {
-    /// Render the document as an HTML body fragment. See the module docs
-    /// for the mapping rules.
     pub fn to_html(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -51,7 +13,6 @@ impl EngineDocument {
     }
 }
 
-/// Escape text content: `&`, `<`, `>`.
 fn escape_text(text: &str, out: &mut String) {
     for ch in text.chars() {
         match ch {
@@ -63,7 +24,6 @@ fn escape_text(text: &str, out: &mut String) {
     }
 }
 
-/// Escape an attribute value: text escapes plus `"`.
 fn escape_attr(text: &str, out: &mut String) {
     for ch in text.chars() {
         match ch {
@@ -213,8 +173,6 @@ fn write_html_block(block: &Block, out: &mut String) {
     }
 }
 
-/// A menu as a typed list: each row names its kind and raw marker, shows the
-/// type label, and links its label when it has a target.
 fn write_html_menu(rows: &[MenuRow], out: &mut String) {
     out.push_str("<ul class=\"menu\">\n");
     for row in rows {
@@ -252,9 +210,6 @@ fn block_alignment_name(alignment: BlockAlignment) -> &'static str {
     }
 }
 
-/// Preserve source block presentation as inspectable facts and browser-native
-/// fallback styling. A page shell can override `--reader-indent` or these
-/// properties for contrast and accessibility without reparsing the document.
 fn write_block_presentation_open(presentation: BlockPresentation, out: &mut String) {
     let alignment = block_alignment_name(presentation.alignment);
     out.push_str("<div class=\"source-presentation source-align-");
@@ -317,7 +272,6 @@ fn write_inline_presentation_open(presentation: InlinePresentation, out: &mut St
     out.push_str("\">");
 }
 
-/// A link on its own paragraph line — the feed blocks' "Open …" links.
 fn write_bare_link(url: &str, label: &str, out: &mut String) {
     out.push_str("<p><a href=\"");
     escape_attr(url, out);
@@ -429,7 +383,6 @@ fn write_inline_html(spans: &[InlineSpan], out: &mut String) {
                 write_inline_html(spans, out);
                 out.push_str("</a>");
             },
-            // Label text only until hosts give in-page targets ids (decision 9).
             InlineSpan::InPage { spans, .. } => write_inline_html(spans, out),
             InlineSpan::SoftBreak => out.push('\n'),
             InlineSpan::LineBreak => out.push_str("<br>\n"),

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn text_block(y: f32, h: f32, run_y: f32) -> RenderedBlock {
@@ -39,8 +33,6 @@ fn packet(blocks: Vec<RenderedBlock>, total_h: f32) -> DocumentRenderPacket {
 
 #[test]
 fn window_keeps_only_intersecting_blocks_translated_to_band_origin() {
-    // Three stacked blocks; a band over the middle one keeps only it, shifted so
-    // the band top is y=0.
     let p = packet(
         vec![
             text_block(0.0, 100.0, 12.0),
@@ -49,7 +41,7 @@ fn window_keeps_only_intersecting_blocks_translated_to_band_origin() {
         ],
         2100.0,
     );
-    let w = p.window(950.0, 200.0); // band [950, 1150]
+    let w = p.window(950.0, 200.0);
     assert_eq!(
         w.blocks.len(),
         1,
@@ -76,9 +68,8 @@ fn window_keeps_only_intersecting_blocks_translated_to_band_origin() {
 
 #[test]
 fn window_keeps_a_block_straddling_the_band_edge() {
-    // A block spanning the band's top edge is kept (partial visibility).
     let p = packet(vec![text_block(900.0, 200.0, 912.0)], 1200.0);
-    let w = p.window(1000.0, 200.0); // band [1000, 1200]; block covers [900, 1100]
+    let w = p.window(1000.0, 200.0);
     assert_eq!(w.blocks.len(), 1, "the straddling block is kept");
     assert_eq!(
         w.blocks[0].bounds.origin.y, -100.0,
@@ -88,7 +79,6 @@ fn window_keeps_a_block_straddling_the_band_edge() {
 
 #[test]
 fn window_filters_group_children_to_the_band() {
-    // A group spanning the whole document keeps only the children in the band.
     let group = RenderedBlock {
         source_block_index: 0,
         bounds: Rect::from_xywh(0.0, 0.0, 400.0, 3000.0),
@@ -100,7 +90,7 @@ fn window_filters_group_children_to_the_band() {
             ],
         },
     };
-    let w = packet(vec![group], 3000.0).window(1400.0, 200.0); // band [1400, 1600]
+    let w = packet(vec![group], 3000.0).window(1400.0, 200.0);
     let RenderedBlockKind::Group { children } = &w.blocks[0].kind else {
         panic!("group survives");
     };

@@ -1,10 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The shared `genet.reader` lane: held HTML bytes -> fleece article ->
-//! portable `EngineDocument` -> the existing document canvas.
-
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,26 +17,17 @@ use genet_host_api::resolve_href;
 
 use crate::smolweb::{SmolwebDocument, SmolwebTheme};
 
-/// Renderer-neutral Reader semantics recovered from the current retained
-/// document-canvas packet. It is absent until Reader has presented one frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReaderAccessibilitySnapshot {
-    /// Reader's root name, if Fleece lowered a document title.
     pub root_title: Option<String>,
-    /// Logical, currently-visible links. A wrapped link appears once with all
-    /// of its clipped viewport-space rectangles.
     pub links: Vec<ReaderAccessibilityLink>,
 }
 
-/// One logical Reader link in a [`ReaderAccessibilitySnapshot`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReaderAccessibilityLink {
-    /// Opaque identity retained by document-canvas across reflow.
     pub identity: document_canvas::SemanticInteractionId,
-    /// Author-lowered link text. Decorative visual arrows are excluded.
     pub label: String,
     pub url: String,
-    /// Visible `[x, y, width, height]` rectangles in Reader viewport space.
     pub rects: Vec<[f32; 4]>,
 }
 
@@ -82,7 +66,6 @@ fn reader_link_bounds(rects: &[[f32; 4]]) -> Option<DocumentA11yBounds> {
     })
 }
 
-/// The only three outcomes of the cheap static reader pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StaticArticleOutcome {
     Article(Box<Article>),
@@ -90,8 +73,6 @@ pub enum StaticArticleOutcome {
     NotReadable,
 }
 
-/// Select the scripted fallback only when static fleece extraction found no
-/// article and the source actually carries script.
 pub fn extract_static_article(source: &str) -> StaticArticleOutcome {
     let dom = genet_static_dom::StaticDocument::parse(source);
     if let Some(article) = gather::extract_article(&dom) {
@@ -111,7 +92,6 @@ fn resolve_reader_href(base: &str, href: &str) -> String {
         .unwrap_or_else(|| resolve_href(base, href))
 }
 
-/// Lower a render-free article into the document engine's portable block model.
 pub fn lower_article(address: &str, article: &Article) -> EngineDocument {
     let mut blocks = Vec::new();
     for block in &article.blocks {
@@ -139,9 +119,6 @@ pub fn lower_article(address: &str, article: &Article) -> EngineDocument {
     }
 }
 
-/// Reader rendering is intentionally anchor-blind: Fleece selector evidence remains
-/// available to annotation consumers, while this boundary preserves its portable
-/// document content.
 fn lower_block(address: &str, block: &gather::AnchoredBlock, out: &mut Vec<Block>) {
     match &block.block {
         gather::Block::Heading { level, runs } => out.push(Block::Heading {
@@ -242,8 +219,6 @@ fn lower_inline(address: &str, runs: &[Inline]) -> Vec<InlineSpan> {
         .collect()
 }
 
-/// Engine registration for the shared reader lane. A spawn must carry held
-/// source bytes; reader mode never refetches.
 pub struct ReaderSessionEngine {
     theme: SmolwebTheme,
 }
@@ -300,27 +275,16 @@ impl SessionEngine<Scene> for ReaderSessionEngine {
     }
 }
 
-/// Retained reader rendering plus the fleece derivation that made it.
 pub struct ReaderDocumentSession {
-    /// Durable, renderer-neutral content. Appearances retain this by `Arc`;
-    /// their document-canvas state below is deliberately not shared.
     source: Arc<ReaderDocumentSource>,
     doc: SmolwebDocument,
     viewport: (u32, u32),
     lineage: ExtractionLineage,
-    /// Every presentation-affecting turn revokes prior geometry and actions.
-    /// The public projection carries this revision so Pelt makes queued
-    /// virtual Focus inert rather than retargeting it after a reflow.
     accessibility_revision: u64,
     focused_semantic: Option<DocumentA11yNodeId>,
-    /// Document-canvas keeps link identities opaque. Retain an engine-local
-    /// projection ID for each one instead of deriving identity from output
-    /// order, URL, or visible rectangles.
     accessibility_nodes: RefCell<ReaderAccessibilityNodeMap>,
 }
 
-/// The immutable Reader content shared by each visible appearance of one
-/// document. It has no viewport, scroll, retained layout, or focus state.
 struct ReaderDocumentSource {
     document: Arc<EngineDocument>,
     lineage: ExtractionLineage,

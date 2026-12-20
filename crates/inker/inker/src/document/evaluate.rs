@@ -1,38 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The script-fence evaluate pass — `<lang> eval` fences run and render
-//! inline (knot evaluation + export plan, K2).
-//!
-//! Engines stay pure: an ` ```lua eval ` fence parses as an ordinary code
-//! block (a plain ` ```lua ` fence stays a code *sample* — evaluation is the
-//! ` eval ` opt-in). This pass is the host-driven other half, the
-//! [`transclude`](super::transclude) sibling: walk the document, and for each
-//! eval fence the policy allows, run it through the host's evaluator, then
-//! render the output inline — plain text becomes a block directly, while a
-//! script that declares it returned `gemtext` / `markdown` / `djot` is
-//! nested-rendered through the engine registry (the org-babel move).
-//!
-//! **Policy is the caller's** (declarative data, no ambient authority): the
-//! host maps a knot's standing — own SelfAsserted note vs received flora —
-//! onto an [`EvaluationPolicy`]. The stricter default than transclusion:
-//! received documents evaluate nothing. The evaluator and the renderer arrive
-//! as closures, so this file is decoupled from any script engine (piccolo
-//! today, JS later) and from the routing layer.
-//!
-//! v1 limits, stated: top-level fences only, and evaluation output is **not**
-//! re-scanned for further eval fences (a script cannot fan out evaluation).
-
 use super::block_provenance::{BlockProvenance, BlockProvenanceMap};
 use super::{Block, DocumentProvenance, EngineDocument};
 use crate::engine::EngineInput;
 
-/// What an evaluator returns: a format tag and the text it produced. `plain`
-/// (or empty) renders as a text block; `gemtext` / `markdown` / `djot` are
-/// nested-rendered through the registry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvalOutput {
     pub format: String,
@@ -40,7 +9,6 @@ pub struct EvalOutput {
 }
 
 impl EvalOutput {
-    /// Plain-text output (the default when a script returns a single value).
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             format: "plain".into(),
@@ -48,11 +16,6 @@ impl EvalOutput {
         }
     }
 
-    /// Classify a plain-text result by a cheap leading-marker heuristic: a
-    /// gemtext heading (`#`/`##`) or link (`=>`) line tags it `gemtext` so it
-    /// nested-renders; otherwise `plain`. A convenience for backends without a
-    /// richer format-declaration convention (a script that wants to be
-    /// explicit returns an `EvalOutput` directly).
     pub fn detect(text: impl Into<String>) -> Self {
         let text = text.into();
         let gemtext = text.starts_with("# ")
@@ -67,38 +30,12 @@ impl EvalOutput {
     }
 }
 
-/// A pluggable knot-block evaluator: one scripting language behind the eval
-/// fence lane.
-///
-/// This is the **thin slice** the knot path needs — evaluate a source string
-/// under a budget and hand back text — deliberately distinct from genet's
-/// full DOM-shaped `ScriptEngine` seam (reflectors, host promises, native
-/// callbacks), which mod and DOM scripting use. Lua and JS both satisfy this
-/// cheaply; a backend whose VM counts its own steps (didgeridoo's fuel) gets
-/// `eval_block`'s budget for free.
-/// `Send` because an evaluator is owned by whatever document endpoint holds
-/// it, and those are scheduled across threads by their hosts. It is a bound on
-/// the backend rather than on the caller: a language runtime that is
-/// thread-hostile has to say so by not implementing this, instead of leaving
-/// every endpoint above it unschedulable for reasons nobody can see from here.
-/// `Sync` is deliberately not required, since evaluation takes `&mut self` and
-/// no two threads share one evaluator.
 pub trait BlockEvaluator: Send {
-    /// The fence language tag this evaluator handles (e.g. `"lua"`).
     fn language(&self) -> &str;
 
-    /// Evaluate `source`, bounded by `max_ops` coarse operations (the unit is
-    /// backend-defined, the same "stop a runaway" contract as the script
-    /// seam's `Budget`; `0` lets the backend pick its own cap). Returns the
-    /// output to render, or an error (compile, runtime, or budget) the
-    /// evaluate pass records and surfaces — never a hang.
     fn eval_block(&mut self, source: &str, max_ops: u64) -> Result<EvalOutput, String>;
 }
 
-/// The host's eval menu: the [`BlockEvaluator`]s it ships, keyed by language.
-/// Routing a fence's tag to a backend is the polyglot seam — register the
-/// languages you trust on this build, and an unknown tag simply isn't found
-/// (the evaluate pass denies it).
 #[derive(Default)]
 pub struct BlockEvaluators {
     by_language: std::collections::BTreeMap<String, Box<dyn BlockEvaluator>>,
@@ -109,21 +46,16 @@ impl BlockEvaluators {
         Self::default()
     }
 
-    /// Add an evaluator, keyed by its [`language`](BlockEvaluator::language).
     pub fn register(&mut self, evaluator: Box<dyn BlockEvaluator>) -> &mut Self {
         self.by_language
             .insert(evaluator.language().to_string(), evaluator);
         self
     }
 
-    /// The registered language tags, sorted.
     pub fn languages(&self) -> Vec<&str> {
         self.by_language.keys().map(String::as_str).collect()
     }
 
-    /// Evaluate a fence by language tag, bounded by `max_ops`. `Err` when the
-    /// language has no registered evaluator (the host didn't ship it) or the
-    /// evaluation itself failed.
     pub fn evaluate(
         &mut self,
         language: &str,
@@ -137,26 +69,14 @@ impl BlockEvaluators {
     }
 }
 
-/// What the evaluate pass may do, as plain data. The host builds one per
-/// document from its standing and the user's settings; [`deny_all`] is the
-/// floor and the right default for any received document.
-///
-/// [`deny_all`]: EvaluationPolicy::deny_all
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvaluationPolicy {
-    /// Master switch — `false` evaluates nothing (fences stay source).
     pub enabled: bool,
-    /// Languages that may run (e.g. `lua`). Anything else is denied.
     pub allowed_languages: Vec<String>,
-    /// Languages no longer run, each with the message its fences fail with
-    /// (e.g. `rhai`, naming the Lua form). Checked before the allowlist, so an
-    /// old fence says why it did not run instead of staying a silent sample.
     pub retired: Vec<(String, String)>,
 }
 
 impl EvaluationPolicy {
-    /// The safe floor: evaluate nothing. The right default for a received
-    /// document until the user consents.
     pub fn deny_all() -> Self {
         Self {
             enabled: false,
@@ -165,7 +85,6 @@ impl EvaluationPolicy {
         }
     }
 
-    /// A policy for the user's **own** notes, per setting.
     pub fn for_own_notes(allowed_languages: Vec<String>) -> Self {
         Self {
             enabled: true,
@@ -174,30 +93,20 @@ impl EvaluationPolicy {
         }
     }
 
-    /// Refuse fences in `language` with `message`.
     pub fn with_retired(mut self, language: impl Into<String>, message: impl Into<String>) -> Self {
         self.retired.push((language.into(), message.into()));
         self
     }
 }
 
-/// What happened: counts, reasons, and the provenance of every spliced block.
 #[derive(Debug, Default)]
 pub struct EvalOutcome {
     pub evaluated: usize,
-    /// `(language, reason)` for fences the policy refused.
     pub denied: Vec<(String, String)>,
-    /// `(language, error)` for fences that errored (compile error, runtime
-    /// error, budget exhaustion) or whose language is retired. Their source
-    /// fence stays in place, followed by an error block.
     pub failed: Vec<(String, String)>,
-    /// Generated-block provenance (top-level index → "evaluated:<lang>", or
-    /// "failed:<lang>" for an error block).
     pub provenance: BlockProvenanceMap,
 }
 
-/// Parse an eval fence's info string: `<lang> eval` (the ` eval ` opt-in).
-/// Returns the language; `None` for a plain `<lang>` sample or anything else.
 pub fn parse_eval(language: &str) -> Option<&str> {
     let mut tokens = language.split_ascii_whitespace();
     let lang = tokens.next()?;
@@ -207,8 +116,6 @@ pub fn parse_eval(language: &str) -> Option<&str> {
     }
 }
 
-/// Map an output format to the content type the renderer routes on. `plain`
-/// is handled before this (rendered directly), so it never reaches here.
 fn content_type_for(format: &str) -> &str {
     match format {
         "gemtext" | "gemini" => "text/gemini",
@@ -218,9 +125,6 @@ fn content_type_for(format: &str) -> &str {
     }
 }
 
-/// The block a failed fence leaves after itself: the fence's info string, the
-/// error and the source, so it can be copied out and read without the note
-/// around it.
 fn error_block(info: &str, error: &str, source: &str) -> Block {
     let mut text = format!("{info} failed\n{error}");
     let source = source.trim_end();
@@ -231,8 +135,6 @@ fn error_block(info: &str, error: &str, source: &str) -> Block {
     Block::Preformatted { text }
 }
 
-/// Turn a plain-text eval result into a block: a multi-line result keeps its
-/// shape as `Preformatted`; a single line is a `Paragraph`.
 fn plain_block(text: &str) -> Block {
     if text.contains('\n') {
         Block::Preformatted {
@@ -245,8 +147,6 @@ fn plain_block(text: &str) -> Block {
     }
 }
 
-/// Run the document's top-level `<lang> eval` fences in place. See the module
-/// docs for the contract; the outcome reports everything that happened.
 pub fn evaluate_blocks(
     document: &mut EngineDocument,
     evaluate: &mut dyn FnMut(&str, &str) -> Result<EvalOutput, String>,
@@ -310,7 +210,6 @@ pub fn evaluate_blocks(
             },
         };
 
-        // Provenance marks the splice as generated, not fetched.
         let source_mark = BlockProvenance::from_document(DocumentProvenance {
             source_label: Some(format!("evaluated:{lang}")),
             ..DocumentProvenance::default()
@@ -346,7 +245,6 @@ pub fn evaluate_blocks(
 
     document.blocks = blocks;
     if outcome.evaluated > 0 || !outcome.failed.is_empty() {
-        // Splices and error blocks shift top-level indices the navigation table was keyed by.
         document.navigation = Default::default();
     }
     outcome
@@ -378,7 +276,6 @@ mod tests {
         }
     }
 
-    /// A render stub: one paragraph carrying the body, tagged by content type.
     fn stub_render(input: &EngineInput) -> Result<EngineDocument, String> {
         Ok(doc_with(vec![Block::Paragraph {
             spans: vec![InlineSpan::Text(format!(
@@ -443,7 +340,6 @@ mod tests {
             })
         };
         evaluate_blocks(&mut document, &mut evaluate, &mut stub_render, &allow_lua());
-        // The stub render tagged it with the routed content type.
         assert!(matches!(
             &document.blocks[0],
             Block::Paragraph { spans }
@@ -453,7 +349,6 @@ mod tests {
 
     #[test]
     fn disabled_and_disallowed_keep_the_source_fence() {
-        // Disabled entirely (received document).
         let mut document = doc_with(vec![eval_fence("lua eval", "return 1")]);
         let mut evaluate =
             |_: &str, _: &str| -> Result<EvalOutput, String> { panic!("must not run") };
@@ -467,7 +362,6 @@ mod tests {
         assert_eq!(outcome.denied.len(), 1);
         assert!(matches!(&document.blocks[0], Block::CodeBlock { .. }));
 
-        // Enabled, but the language is not allowed.
         let mut document = doc_with(vec![eval_fence("python eval", "print(1)")]);
         let outcome = evaluate_blocks(&mut document, &mut evaluate, &mut stub_render, &allow_lua());
         assert_eq!(outcome.denied.len(), 1);
@@ -483,7 +377,6 @@ mod tests {
         let outcome = evaluate_blocks(&mut document, &mut evaluate, &mut stub_render, &allow_lua());
         assert_eq!(outcome.failed.len(), 1);
         assert!(matches!(&document.blocks[0], Block::CodeBlock { .. }));
-        // The error block stands on its own: what failed, why, and the source.
         assert!(matches!(
             &document.blocks[1],
             Block::Preformatted { text }
@@ -519,7 +412,6 @@ mod tests {
                 if text == "rhai eval failed\nrhai is no longer run; write `lua eval`\n\nsource:\n40 + 2"
         ));
 
-        // Evaluation off still runs nothing and says nothing.
         let mut document = doc_with(vec![eval_fence("rhai eval", "40 + 2")]);
         let disabled = EvaluationPolicy::deny_all().with_retired("rhai", "retired");
         let outcome = evaluate_blocks(&mut document, &mut evaluate, &mut stub_render, &disabled);

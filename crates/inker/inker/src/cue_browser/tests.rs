@@ -271,7 +271,6 @@ fn concrete_reports_keep_independent_refusals_and_gate_input() {
         surface.input(Input::Document(SessionInput::Text("unadvertised".into()))),
         Err(Error::Unsupported(_))
     ));
-    // Refused admissions do not spend a request id or produce completions.
     let key = surface.request(RequestId(1), Command::Reload).unwrap();
     surface.advance(Duration::ZERO).unwrap();
     assert!(

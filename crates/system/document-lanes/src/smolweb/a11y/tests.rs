@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use inker::session_engine::{DocumentSession, SessionClick};
 use inker::{
     DocumentA11yAction, DocumentA11yActionRequest, DocumentA11yNode, DocumentA11yProjection,
@@ -30,7 +24,6 @@ fn framed(url: &str, body: &str, size: (u32, u32)) -> SmolwebDocumentSession {
     session
 }
 
-/// Names in reading order, depth first from the root.
 fn reading_order(projection: &DocumentA11yProjection) -> Vec<String> {
     fn walk(projection: &DocumentA11yProjection, node: &DocumentA11yNode, out: &mut Vec<String>) {
         if let Some(name) = &node.name {
@@ -132,8 +125,6 @@ fn a_gemini_page_reads_in_order_with_roles_and_boxes() {
     assert!(heading_box.y < link_box.y, "boxes follow the page");
 }
 
-/// A link inside a sentence is its own node between the text around it,
-/// so a reader hears the sentence once and the link once.
 #[test]
 fn an_inline_link_is_read_once_between_its_text() {
     let mut doc = SmolwebDocument::parse("gemini://x.test/a.gmi", "x", SmolwebTheme::Plain);
@@ -170,8 +161,6 @@ fn an_inline_link_is_read_once_between_its_text() {
     assert_eq!(paragraph.children.len(), 3);
 }
 
-/// Click goes through the session's own pointer path; Focus moves the
-/// session's keyboard focus; ids outlive a redraw.
 #[test]
 fn click_and_focus_act_on_the_page() {
     let mut session = framed("gemini://x.test/guide.gmi", GUIDE, (400, 600));
@@ -221,8 +210,6 @@ fn click_and_focus_act_on_the_page() {
     );
 }
 
-/// A node below the fold keeps its true place; ScrollIntoView brings it
-/// into the viewport; an action against the old revision is refused.
 #[test]
 fn scroll_into_view_reaches_the_bottom_and_stale_actions_are_refused() {
     let body: String = (0..60)
@@ -248,8 +235,6 @@ fn scroll_into_view_reaches_the_bottom_and_stale_actions_are_refused() {
     let _ = session.frame(400, 200);
     let scrolled = session.accessibility_projection().unwrap();
     let end_box = scrolled.node(end.id).unwrap().bounds.unwrap();
-    // Subtracting the scroll offset can leave a few f32 ULPs at the
-    // viewport edge (for example 200.00002 after revealing the last row).
     assert!(
         end_box.y >= -0.01 && end_box.y + end_box.height <= 200.01,
         "revealed link bounds: {end_box:?}"
@@ -261,8 +246,6 @@ fn scroll_into_view_reaches_the_bottom_and_stale_actions_are_refused() {
     );
 }
 
-/// A gopher menu reads one row per item, each row naming its kind, with
-/// its own line's box; a search row is a button.
 #[test]
 fn a_gopher_menu_reads_row_by_row() {
     let menu = "iWelcome to the hole\t\terror.host\t1\r\n\
@@ -316,10 +299,6 @@ fn nomadnet(file: &str, source: &str) -> SmolwebDocumentSession {
     session
 }
 
-/// Real NomadNet pages, the guide's probes from NomadNet 1.4.2: the
-/// structure page reads with its section headings, the links-and-fields
-/// page with working links, and every node is boxed. Fields stay inert
-/// source text here: the live form belongs to the host's form surface.
 #[test]
 fn nomadnet_pages_read_with_headings_and_links() {
     let structure = nomadnet(

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 macro_rules! page {
@@ -15,7 +9,6 @@ macro_rules! page {
     };
 }
 
-/// Visible text of a line, or its source when it has none.
 fn label(document: &Document, line: usize) -> String {
     let Some(line) = document.lines.get(line) else {
         return "<end>".into();
@@ -36,7 +29,6 @@ fn label(document: &Document, line: usize) -> String {
     }
 }
 
-/// (heading line, heading label, initially open, extent, label of the line that ends it)
 fn folds(document: &Document) -> Vec<(usize, String, bool, Range<usize>, String)> {
     Navigation::new(document)
         .folds
@@ -53,7 +45,6 @@ fn folds(document: &Document) -> Vec<(usize, String, bool, Range<usize>, String)
         .collect()
 }
 
-/// (name, line, active, label of the line)
 fn anchors(document: &Document) -> Vec<(String, usize, bool, String)> {
     Navigation::new(document)
         .anchors

@@ -1,25 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The built-in readers, declared in code. `EngineRoutePolicy::default`
-//! builds its rules from these.
-
 use super::PresentationDeclaration;
 use crate::a11y::A11yCapability;
 use crate::routing::*;
 
-/// The readers the default route policy opens addresses into. Nematic's
-/// readers are document engines (`Full`); genet's web lane is a session
-/// engine, which defaults to `Partial`.
 pub fn default_declarations() -> Vec<PresentationDeclaration> {
     let reader = PresentationDeclaration::reader;
     vec![
-        // HTML by content type routes to genet whatever the scheme, so a local
-        // `file://` page and an HTTPS response that turns out to be HTML both
-        // land on the web lane.
         reader(ENGINE_GENET_WEB)
             .a11y(A11yCapability::Partial)
             .schemes(["http", "https"])
@@ -34,8 +19,6 @@ pub fn default_declarations() -> Vec<PresentationDeclaration> {
             .schemes(["finger"])
             .content_types(["text/x-finger"]),
         reader(ENGINE_NEMATIC_SCROLL).schemes(["scroll"]),
-        // A misfin address names a correspondent, not a document (ruled
-        // 2026-10-26): only a body a host already holds routes to the reader.
         reader(ENGINE_NEMATIC_MISFIN).content_types(["message/x-misfin"]),
         reader(ENGINE_NEMATIC_NEX)
             .schemes(["nex"])
@@ -47,8 +30,6 @@ pub fn default_declarations() -> Vec<PresentationDeclaration> {
             .schemes(["titan"])
             .content_types(["application/x-titan"]),
         reader(ENGINE_NEMATIC_FILE).schemes(["file"]),
-        // A fetch that learns one of these content types wins over the scheme
-        // rule, so an HTTPS response of `text/markdown` leaves genet.
         reader(ENGINE_NEMATIC_MARKDOWN).content_types(["text/markdown", "text/x-markdown"]),
         reader(ENGINE_NEMATIC_TEXT).content_types(["text/plain"]),
         reader(ENGINE_NEMATIC_FEED).content_types([
@@ -61,8 +42,6 @@ pub fn default_declarations() -> Vec<PresentationDeclaration> {
     ]
 }
 
-/// The fallback: an address nothing presents is handed to the host's external
-/// protocol handler, which draws nothing and exposes nothing to the tree.
 pub fn external_protocol_declaration() -> PresentationDeclaration {
     PresentationDeclaration::surface(ENGINE_EXTERNAL_PROTOCOL).mode(SurfaceContractMode::Headless)
 }

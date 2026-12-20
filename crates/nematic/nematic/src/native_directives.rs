@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Parsed intent is inert. The consuming host supplies authority and policy.
-
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,12 +7,10 @@ pub enum NativeDirectiveKind {
     Guest { language: String },
 }
 
-/// Exact source range over one parsed declaration, including its delimiters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeDirective {
     pub kind: NativeDirectiveKind,
     pub source: Range<usize>,
-    /// The unchanged fenced body, displayed when no authorized host resolves it.
     pub fallback: String,
 }
 
@@ -82,7 +72,6 @@ pub(crate) fn djot_fence(
     }
 }
 
-/// Discover top-level Markdown authoring declarations without evaluating them.
 pub fn markdown(source: &str) -> Vec<NativeDirective> {
     use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 
@@ -132,7 +121,6 @@ pub(crate) fn markdown_options() -> pulldown_cmark::Options {
     pulldown_cmark::Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
 }
 
-/// Discover top-level Djot authoring declarations without evaluating them.
 pub fn djot(source: &str) -> Vec<NativeDirective> {
     use jotdown::{Container, Event, Parser};
 

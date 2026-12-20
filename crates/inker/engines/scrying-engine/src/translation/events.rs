@@ -1,10 +1,5 @@
-//! Scrying's event vocabulary mapped to Inker's portable subset.
-
 use super::*;
 
-// ── Events ────────────────────────────────────────────────────────────
-
-/// Navigation-only view. Use `map_web_event` for downloads and other controls.
 pub fn map_navigation_event(ev: ScryingNavEvent) -> Option<InkerNavEvent> {
     match ev {
         ScryingNavEvent::Starting { url } => Some(InkerNavEvent::Started { url }),
@@ -56,8 +51,6 @@ pub fn map_web_event(ev: ScryingNavEvent) -> Option<WebSurfaceEvent> {
         ScryingNavEvent::ContentProcessTerminated => Some(WebSurfaceEvent::ProcessCrashed {
             reason: "web content process terminated".into(),
         }),
-        // A supplier notification carries neither a deferral nor proof of
-        // completion. Only the concrete owner can issue an actionable request.
         ScryingNavEvent::AuthChallenged { .. } => Some(WebSurfaceEvent::BackendDiagnostic {
             severity: "info".into(),
             message: "system webview observed an authentication challenge".into(),
@@ -190,9 +183,6 @@ pub fn map_cursor_shape(shape: ScryingCursorShape) -> InkerCursorShape {
         ScryingCursorShape::ResizeNwSe => InkerCursorShape::ResizeNwse,
         ScryingCursorShape::Grab => InkerCursorShape::Grab,
         ScryingCursorShape::Grabbing => InkerCursorShape::Grabbing,
-        // Wait / Help / Progress / ZoomIn / ZoomOut / Custom — no inker
-        // equivalent; map to Default. Hosts wanting full fidelity can
-        // downcast to the concrete producer.
         _ => InkerCursorShape::Default,
     }
 }

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! script-didge's value-engine tests, translated to Python, plus the cases
-//! Python's containers, exceptions and shared interpreter add.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -95,7 +86,6 @@ fn the_sandbox_has_no_imports_and_no_way_out() {
             "{source}"
         );
     }
-    // Operators and the plain builtins are there.
     assert_eq!(
         run("abs(-3) + max(1, 2) + round(2.6)"),
         Ok(ScriptValue::Int(8))
@@ -136,7 +126,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
         e.eval("refuse()", Budget::Steps(1000)),
         Err(ValueError::Host("not for you".into()))
     );
-    // Still the host's after the script catches and raises it again.
     assert_eq!(
         e.eval(
             "try:\n    refuse()\nexcept Exception as err:\n    raise err",
@@ -144,7 +133,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
         ),
         Err(ValueError::Host("not for you".into()))
     );
-    // Caught and dropped, it is the script's business.
     assert_eq!(
         e.eval(
             "ok = True\ntry:\n    refuse()\nexcept Exception:\n    ok = False\nok",
@@ -152,7 +140,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
         ),
         Ok(ScriptValue::Bool(false))
     );
-    // A different error raised after catching one is the script's own.
     assert!(matches!(
         e.eval("try:\n    refuse()\nexcept Exception:\n    1 / 0", Budget::Steps(1000)),
         Err(ValueError::Script(m)) if m.contains("ZeroDivisionError")
@@ -247,12 +234,10 @@ fn each_eval_gets_a_fresh_state_over_the_globals() {
         e.eval("x = 5\ng = 9\nx + g", Budget::Steps(1000)),
         Ok(ScriptValue::Int(14))
     );
-    // An unknown name is an error in Python (Lua reads it as nil).
     assert!(
         matches!(e.eval("x", Budget::Steps(1000)), Err(ValueError::Script(m)) if m.contains("NameError"))
     );
     assert_eq!(e.eval("g", Budget::Steps(1000)), Ok(ScriptValue::Int(1)));
-    // A builtin the script replaced or deleted is back next time.
     assert_eq!(
         e.eval(
             "__builtins__['abs'] = None
@@ -301,7 +286,6 @@ fn names_must_be_identifiers() {
             "{bad:?}"
         );
     }
-    // Soft keywords are ordinary names.
     assert!(e.set_global("match", ScriptValue::Unit).is_ok());
 }
 
@@ -483,7 +467,6 @@ fn a_host_heap_ceiling_lets_a_big_script_finish() {
         roomy.eval(BIG_BUT_FINITE, Budget::Unbounded),
         Ok(ScriptValue::Int(400_000))
     );
-    // The engine is reusable after a trip.
     let mut e = engine();
     assert!(e.eval(GROWTH, Budget::Unbounded).is_err());
     assert_eq!(e.eval("1 + 1", Budget::Unbounded), Ok(ScriptValue::Int(2)));
@@ -540,7 +523,6 @@ fn a_host_function_may_eval_on_the_same_thread() {
 
 #[test]
 fn a_ceiling_without_the_allocator_would_be_refused() {
-    // The allocator is installed here, so the explicit ceiling is enforced.
     let mut e = PyValueEngine::new().with_max_heap_bytes(1 << 20);
     assert!(e.heap_enforced());
     assert_eq!(

@@ -1,21 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! script-rhai's evaluator tests, translated to Lua, plus the fuel and
-//! sandbox cases the Lua plan adds.
-
 use super::*;
 
-/// A budget large enough for every ordinary test script.
 const ENOUGH: u64 = 1_000_000;
-/// A budget a runaway exhausts quickly.
 const SMALL: u64 = 10_000;
 
-/// Evaluate `source` in a sandbox and return what it yields as a string, so a
-/// test can ask what a global is without going through the output convention.
 fn probe(mut lua: Lua, source: &str) -> String {
     let executor = lua
         .try_enter(|ctx| {
@@ -59,21 +46,17 @@ fn evaluates_arithmetic_to_plain_text() {
 fn a_bare_value_needs_no_return() {
     let mut evaluator = LuaEvaluator::new();
     assert_eq!(evaluator.eval_block("1 + 1", ENOUGH).unwrap().text, "2");
-    // A trailing comment, and a value spread over lines, still read as a value.
     assert_eq!(
         evaluator.eval_block("2 * 3 -- six", ENOUGH).unwrap().text,
         "6"
     );
     assert_eq!(evaluator.eval_block("1 +\n2", ENOUGH).unwrap().text, "3");
-    // Statements are not a value, and run as written.
     let chunk = "local n = 4\nreturn n * n";
     assert_eq!(evaluator.eval_block(chunk, ENOUGH).unwrap().text, "16");
 }
 
 #[test]
 fn a_compile_error_names_the_authors_line() {
-    // The value reading fails first; the error shown is from the source as
-    // written, on its own second line.
     let error = LuaEvaluator::new()
         .eval_block("local n = 1\nlocal = 2", ENOUGH)
         .unwrap_err();
@@ -124,12 +107,10 @@ fn a_runaway_is_cut_off_by_fuel() {
         err.starts_with("didgeridoo refused"),
         "expected a budget refusal, got: {err}"
     );
-    // The evaluator is still usable after stopping a runaway.
     let out = evaluator.eval_block("return 1 + 1", ENOUGH).unwrap();
     assert_eq!(out.text, "2");
 }
 
-/// `max_ops == 0` lets the backend pick its cap; here that cap is still a cap.
 #[test]
 fn a_zero_budget_still_bounds_a_runaway() {
     let err = LuaEvaluator::new()
@@ -164,9 +145,6 @@ fn a_runtime_error_is_reported() {
     assert!(err.contains("nope"), "got: {err}");
 }
 
-/// A script that reaches for `io` fails. The positive control is a full
-/// piccolo state, where the io library's `print` is a function, so the probe
-/// can see an io binding when one is loaded.
 #[test]
 fn the_sandbox_cannot_reach_io() {
     assert_eq!(probe(Lua::full(), "return type(print)"), "function");
@@ -188,12 +166,8 @@ fn the_sandbox_cannot_reach_io() {
     assert!(evaluator.eval_block(r#"print("leak")"#, ENOUGH).is_err());
 }
 
-/// Rhai's module import has no Lua twin in piccolo: it ships no `require`,
-/// `dofile`, `loadfile` or `load`. The control shows the probe does see a
-/// library that is loaded (`string`), so the `nil`s are a measurement.
 #[test]
 fn the_sandbox_has_no_randomness() {
-    // Control: the rest of `math` is there.
     assert_eq!(
         probe(sandbox(DEFAULT_MAX_STRING_BYTES), "return type(math.floor)"),
         "function"
@@ -244,8 +218,6 @@ fn the_sandbox_cannot_load_code_from_disk_or_strings() {
     );
 }
 
-/// The full polyglot path: a `lua eval` fence, routed through the
-/// `BlockEvaluators` registry and inker's evaluate pass, renders inline.
 #[test]
 fn a_lua_fence_evaluates_through_the_inker_pass() {
     use inker::{
@@ -291,7 +263,6 @@ fn a_fence_cannot_build_a_string_past_the_limit() {
     let mut eval = LuaEvaluator::new();
     let limit = eval.max_string_bytes();
     assert_eq!(limit, DEFAULT_MAX_STRING_BYTES);
-    // The control: exactly at the limit it builds.
     let at = eval
         .eval_block(&format!("return #string.rep('a', {limit})"), ENOUGH)
         .unwrap();
@@ -318,7 +289,6 @@ fn a_fence_cannot_build_a_string_past_the_limit() {
 
 #[test]
 fn doubling_a_string_is_refused_long_before_the_budget() {
-    // Thirty doublings would be a gibibyte; the limit stops it at the seventeenth.
     let err = LuaEvaluator::new()
         .eval_block(
             "local s = 'a' for _ = 1, 30 do s = s .. s end return #s",
@@ -363,7 +333,6 @@ fn length_is_bytes_and_utf8_len_counts_characters() {
 }
 
 const GROWTH: &str = "local t = {} local i = 0 while true do i = i + 1 t[i] = {} end";
-/// Finishes, but holds well over the default 16 MiB on the way.
 const BIG_BUT_FINITE: &str = "local t = {} for i = 1, 400000 do t[i] = {} end return #t";
 const PLENTY: u64 = 100_000_000;
 
@@ -377,7 +346,6 @@ fn a_growing_table_is_refused_for_heap() {
             "didgeridoo refused: the script used more than {DEFAULT_MAX_HEAP_BYTES} bytes of memory"
         )
     );
-    // The evaluator survives the refusal.
     assert_eq!(
         evaluator.eval_block("return 1 + 1", ENOUGH).unwrap().text,
         "2"
@@ -431,7 +399,6 @@ fn drive_reports_fuel_spent_and_distinguishes_its_errors() {
             max_heap_bytes: DEFAULT_MAX_HEAP_BYTES
         })
     );
-    // A script's own error is its result, read with `take_result`, not a drive error.
     let executor = start(&mut lua, "error('boom')");
     assert!(drive(&mut lua, &executor, default_limits(None)).is_ok());
 }

@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! illume: a portable text lexer and syntax highlighter for the Mere browser.
-//!
-//! The editor pipe, host-agnostic and toolkit-free. It reads native Djot source text
-//! and produces the `(range, kind)` highlight channel the edit surface paints,
-//! plus the inner-language injection registry. This is the *editor* pipe in the
-//! plan's two-parser split: it colors and (later) navigates the source. It is
-//! separate from the *meaning* pipe (nematic's `DjotEngine`: text →
-//! `Block`), and both read the same bytes. The source text is always the
-//! single source of truth; nothing here mutates it.
-//!
-//! Pure Rust and wasm-clean by construction (jotdown plus, later, `logos` inner
-//! lexers), so native and the browser build the same way. See
-//! `design_docs/mere_docs/implementation_strategy/2026-06-24_djot_editor_knot_nodes_plan.md`.
-
 pub mod blocks;
 pub mod entity;
 pub mod highlight;

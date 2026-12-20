@@ -1,17 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Serialize document blocks back into a djot knot body — the dual of
-/// [`parse_djot_knot_body`] (design doc §10.5 Phase 2). Semantic blocks emit as
-/// the native djot constructs they parsed from: `MetadataRow` → a definition
-/// list, `FeedEntry` / `FeedHeader` / `Badge` → an attributed div. Round-trips
-/// on the recognized subset (see `round_trip_preserves_semantic_blocks`);
-/// byte-faithful protocol-fence preservation is a later phase.
 pub fn blocks_to_djot(blocks: &[Block]) -> String {
     let mut out = String::new();
     for block in blocks {
@@ -23,9 +11,6 @@ pub fn blocks_to_djot(blocks: &[Block]) -> String {
     out
 }
 
-/// Write a djot pipe table: header row, a `---` separator, then body rows. Cells
-/// flatten to inline text (the round-trip writer; the parser side that produces
-/// `Table` lands with the live tile).
 pub(super) fn emit_djot_table(
     header: &[Vec<InlineSpan>],
     rows: &[Vec<Vec<InlineSpan>>],
@@ -75,8 +60,6 @@ pub(super) fn emit_block(block: &Block, out: &mut String) {
         Block::Table { header, rows, .. } => {
             emit_djot_table(header, rows, out);
         },
-        // Djot has no menu construct: write the rows as the paragraphs and
-        // preformatted runs every menu-less format reads.
         Block::Menu { rows } => {
             for block in inker::menu_fallback_blocks(rows) {
                 emit_block(&block, out);
@@ -203,7 +186,6 @@ pub(super) fn emit_block(block: &Block, out: &mut String) {
             out.push_str(")\n");
         },
         Block::Rule => out.push_str("----\n"),
-        // A kind this serializer does not know yet stays visible, named.
         other => {
             out.push_str("::: unsupported\n");
             out.push_str(other.kind_name());

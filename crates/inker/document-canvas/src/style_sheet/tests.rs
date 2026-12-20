@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -32,12 +26,6 @@ fn role_leading_is_optional_and_old_styles_round_trip_unchanged() {
         edited
     );
 }
-
-// --- The default sheet reproduces the built-in document look ---
-//
-// These assertions pin the exact values the layout renderers carried
-// before the sheet existed (the byte-identical contract for the routing
-// that consumes them in `layout.rs`).
 
 #[test]
 fn body_role_matches_paragraph_defaults() {
@@ -75,7 +63,6 @@ fn heading_role_matches_heading_defaults_every_level() {
 #[test]
 fn heading_level_clamps_to_h1_h6() {
     let sheet = DocumentStyleSheet::default();
-    // Level 0 clamps to h1, level 7+ clamps to h6.
     assert_eq!(sheet.resolve(BlockRole::Heading(0)).font_size, 28.0);
     assert_eq!(sheet.resolve(BlockRole::Heading(9)).font_size, 12.0);
     assert_eq!(sheet.heading_size(0), 28.0);
@@ -112,8 +99,6 @@ fn metadata_role_matches_metadata_row_defaults() {
 fn badge_role_matches_badge_defaults() {
     let sheet = DocumentStyleSheet::default();
     let r = sheet.resolve(BlockRole::Badge);
-    // The renderer used `body_font_size * 0.85`; ScaleOfBody must match it
-    // bit-for-bit.
     assert_eq!(r.font_size, 14.0 * 0.85);
     assert_eq!(r.font_family, "system-ui");
     assert!(r.italic);
@@ -165,7 +150,6 @@ fn in_page_link_adornment_defaults_to_the_link_adornment() {
     let sheet = DocumentStyleSheet::default();
     assert_eq!(sheet.link_adornment, LinkAdornment::SchemeArrow);
     assert_eq!(sheet.in_page_link_adornment, sheet.link_adornment);
-    // A sheet serialized before the token existed reads back unchanged.
     let mut json = serde_json::to_value(&sheet).expect("serialize");
     json.as_object_mut()
         .unwrap()
@@ -209,7 +193,6 @@ fn link_adornment_serde_keeps_old_spellings_and_round_trips_glyphs() {
         let back: LinkAdornment = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(&back, adornment, "{json}");
     }
-    // Sheets saved before the glyph variant spell the unit variants bare.
     let spelled = |adornment: &LinkAdornment| serde_json::to_value(adornment).unwrap();
     assert_eq!(spelled(&LinkAdornment::None), "None");
     assert_eq!(spelled(&LinkAdornment::SchemeArrow), "SchemeArrow");

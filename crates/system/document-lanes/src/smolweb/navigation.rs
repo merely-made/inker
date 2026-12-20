@@ -1,11 +1,6 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl SmolwebDocument {
-    /// The reader's fold state for this document.
     pub fn folds(&self) -> &FoldState {
         &self.folds
     }
@@ -14,8 +9,6 @@ impl SmolwebDocument {
         self.document.navigation.is_current(&self.document.blocks)
     }
 
-    /// Open or close `fold` of the navigation table; false when the table
-    /// has no such current fold.
     pub fn toggle_fold(&mut self, fold: usize) -> bool {
         if !self.navigation_is_current() || fold >= self.document.navigation.folds.len() {
             return false;
@@ -25,10 +18,6 @@ impl SmolwebDocument {
         true
     }
 
-    /// Open `block`'s closed ancestors and scroll it to the viewport top.
-    /// Later resizes keep pixel scroll (plan decision 14). Before any layout
-    /// the scroll waits for the first one. False unless `block` is a
-    /// top-level block of a current navigation table.
     pub fn reveal_block(&mut self, block: usize) -> bool {
         if !self.navigation_is_current() || block >= self.document.blocks.len() {
             return false;
@@ -46,7 +35,6 @@ impl SmolwebDocument {
         true
     }
 
-    /// Reveal the block `name` resolves to; false for a missing anchor.
     pub fn reveal_anchor(&mut self, name: &str) -> bool {
         let target = self
             .navigation_is_current()
@@ -55,7 +43,6 @@ impl SmolwebDocument {
         target.is_some_and(|block| self.reveal_block(block))
     }
 
-    /// In-page activations since the last drain, oldest first.
     pub fn take_in_page_navigations(&mut self) -> Vec<InPageNavigation> {
         std::mem::take(&mut self.in_page)
     }
@@ -71,8 +58,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Perform an interaction. Links and submissions are host actions;
-    /// folds and in-page links are handled here and issue no request.
     pub(crate) fn activate(&mut self, kind: InteractionKind) -> SessionClick {
         match kind {
             InteractionKind::Link { url } => SessionClick::Navigate(url),
@@ -82,7 +67,6 @@ impl SmolwebDocument {
                 SessionClick::Handled
             },
             InteractionKind::InPage { block, fragment } => {
-                // A missing target is an inert no-op, as stock (probes 03, 04).
                 if let Some(block) = block
                     && self.reveal_block(block)
                 {
@@ -93,7 +77,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Resolve and perform a viewport-local click.
     pub(crate) fn activate_at(&mut self, x: f32, y: f32, width: u32, height: u32) -> SessionClick {
         match self.click_at(x, y, width, height) {
             Some(kind) => self.activate(kind),
@@ -101,8 +84,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Move keyboard focus through every interaction in document order,
-    /// wrapping as Genet's other lanes do, and scroll the stop into view.
     pub fn focus_move(
         &mut self,
         direction: SessionFocusDirection,
@@ -130,13 +111,10 @@ impl SmolwebDocument {
         true
     }
 
-    /// Drop keyboard focus, as when the document loses it.
     pub fn clear_focus(&mut self) {
         self.focus = None;
     }
 
-    /// The focused stop's interaction, laying out first if needed, for a
-    /// host that shows where focus is.
     pub fn focused_interaction(&mut self, width: u32, height: u32) -> Option<InteractionKind> {
         self.ensure_layout(width, height);
         let regions = self.focused_regions()?;
@@ -147,7 +125,6 @@ impl SmolwebDocument {
         )
     }
 
-    /// Focus stops in document order, each with its region indices.
     pub(super) fn focus_stops(&self) -> Vec<(Focus, Vec<usize>)> {
         let Some(layout) = &self.layout else {
             return Vec::new();
@@ -161,7 +138,6 @@ impl SmolwebDocument {
                 (InteractionKind::Fold { fold }, _) => Focus::Fold(keys[*fold].clone()),
                 (_, Some(semantics)) => Focus::Link(semantics.identity),
                 (InteractionKind::Submit { target }, None) => {
-                    // A wrapped submission's rectangles are consecutive.
                     if let Some((Focus::Submit(previous, _), regions)) = stops.last_mut()
                         && previous == target
                         && regions.last() == Some(&(index - 1))
@@ -215,7 +191,6 @@ impl SmolwebDocument {
             into_view(self.scroll_x, left, right, width).clamp(0.0, self.max_scroll_x());
     }
 
-    /// Outline the focused stop with the style sheet's indicator.
     pub(super) fn paint_focus(&self, scene: &mut Scene) {
         let (Some(layout), Some(regions)) = (&self.layout, self.focused_regions()) else {
             return;
@@ -242,7 +217,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Move the single host-owned document viewport.
     pub fn scroll_by(&mut self, dx: f32, dy: f32) -> bool {
         if self.layout.is_none() {
             return false;
@@ -253,13 +227,10 @@ impl SmolwebDocument {
         (self.scroll_x, self.scroll_y) != before
     }
 
-    /// document-canvas has one viewport scroller, so point routing delegates
-    /// to [`scroll_by`](Self::scroll_by).
     pub fn scroll_at(&mut self, _x: f32, _y: f32, dx: f32, dy: f32) -> bool {
         self.scroll_by(dx, dy)
     }
 
-    /// Apply the established Genet keyboard-scroll vocabulary.
     pub fn scroll_for_key(&mut self, key: SessionScrollKey) -> bool {
         if self.layout.is_none() {
             return false;
@@ -278,28 +249,20 @@ impl SmolwebDocument {
         self.scroll_y != before
     }
 
-    /// Jump to an absolute full-document offset.
     pub fn scroll_to(&mut self, y: f32) {
         if self.layout.is_some() {
             self.scroll_y = y.clamp(0.0, self.max_scroll());
         }
     }
 
-    /// Current vertical viewport offset, in laid-out document pixels.
-    ///
-    /// Hosts use this read-only value to observe independent document
-    /// appearances. It does not force layout or change scroll state.
     pub fn scroll_y(&self) -> f32 {
         self.scroll_y
     }
 
-    /// Current horizontal viewport offset for wide retained table packets.
     pub fn scroll_x(&self) -> f32 {
         self.scroll_x
     }
 
-    /// Viewport-space link rectangles as `[x, y, width, height]`, matching the
-    /// shared retained-session contract.
     pub fn links(&self) -> Vec<(String, [f32; 4])> {
         let Some(layout) = &self.layout else {
             return Vec::new();
@@ -318,9 +281,6 @@ impl SmolwebDocument {
             .collect()
     }
 
-    /// Return the current visible logical links without changing retained
-    /// layout. `None` means no completed frame has made this document's
-    /// geometry publishable yet.
     pub(crate) fn retained_accessible_links(&self) -> Option<Vec<RetainedAccessibleLink>> {
         if !self.presented {
             return None;
@@ -354,9 +314,6 @@ impl SmolwebDocument {
         Some(links)
     }
 
-    /// Resolve a current, visible pointer point for one semantic link token.
-    /// This recomputes from the retained packet and current scroll rather than
-    /// accepting a snapshot rectangle, and never asks layout to rebuild.
     pub(crate) fn retained_accessible_pointer_target(
         &self,
         identity: SemanticInteractionId,
@@ -394,9 +351,6 @@ impl SmolwebDocument {
         None
     }
 
-    /// Clip a retained full-document rect into this document's current
-    /// viewport. The returned rectangle and all pointer targets derived from
-    /// it remain inside the content hole.
     pub(super) fn viewport_rect(&self, bounds: Rect) -> Option<[f32; 4]> {
         let left = (bounds.origin.x - self.scroll_x).max(0.0);
         let right = (bounds.max_x() - self.scroll_x).min(self.size.0 as f32);
@@ -405,14 +359,11 @@ impl SmolwebDocument {
         (left < right && top < bottom).then_some([left, top, right - left, bottom - top])
     }
 
-    /// Resolve a viewport-local click through the retained full-document packet.
     pub fn click_at(&mut self, x: f32, y: f32, width: u32, height: u32) -> Option<InteractionKind> {
         self.ensure_layout(width, height);
         self.interaction_at(x, y).cloned()
     }
 
-    /// The interaction under a viewport point in the retained layout, without
-    /// laying out.
     pub(crate) fn interaction_at(&self, x: f32, y: f32) -> Option<&InteractionKind> {
         self.layout
             .as_ref()?

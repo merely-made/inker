@@ -1,27 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Color + inline-style primitives for document layout.
-//!
-//! [`ColorVocabulary`] is the theme palette downstream renderers read;
-//! [`InlineStyle`] is the per-span brush parley layout carries. The
-//! per-role typography + spacing knobs live in
-//! [`DocumentStyleSheet`](crate::style_sheet::DocumentStyleSheet), which
-//! resolves [`ColorVocabulary`] entries via its color tokens.
-
 use serde::{Deserialize, Serialize};
 
-/// Theme primitives used by downstream renderers. All colors are
-/// premultiplied RGBA in 0..=1 space (the format `netrender::Scene`
-/// expects directly).
-///
-/// The defaults are a "near-black on transparent" palette suitable for
-/// light themes; callers tune for their host. Per-style brushes
-/// (link-text, code-text, etc.) are stored separately so a single field
-/// change re-themes one block kind.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ColorVocabulary {
     pub body_text: [f32; 4],
@@ -30,12 +8,7 @@ pub struct ColorVocabulary {
     pub code_text: [f32; 4],
     pub badge_text: [f32; 4],
     pub rule: [f32; 4],
-    /// Tint for placeholder rects emitted when a renderer can't (yet)
-    /// emit real glyphs — e.g. when no font resolver is registered for a
-    /// given family.
     pub placeholder_text: [f32; 4],
-    /// Tint for image placeholder strips (before the host fetches the
-    /// real image bytes).
     pub placeholder_image: [f32; 4],
 }
 
@@ -54,19 +27,13 @@ impl Default for ColorVocabulary {
     }
 }
 
-/// Per-inline-span style attributes. Computed during inline-flattening and
-/// applied to parley as ranged style properties. Used as parley's `Brush`
-/// type — must satisfy `Clone + PartialEq + Default + Debug`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct InlineStyle {
     pub italic: bool,
     pub bold: bool,
     pub monospace: bool,
     pub link: bool,
-    /// Source-specified underline, kept separate from link affordances.
     pub underline: bool,
-    /// Source-specified RGB colors. The style sheet decides whether a reader
-    /// honors them or uses its contrast-preserving palette instead.
     pub foreground: Option<[u8; 3]>,
     pub background: Option<[u8; 3]>,
 }

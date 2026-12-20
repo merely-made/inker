@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `ScryingProducer` — adapter wrapping a `Box<dyn scrying::WebSurfaceProducer>`
-//! to satisfy `inker::SurfaceProducer`. Delegates each method via the
-//! translation helpers in [`crate::translation`].
-//!
-//! Web navigation is deliberately non-blocking here: `navigate_to_url` and
-//! `navigate_to_string` begin a load and return once the platform producer has
-//! accepted the request.
-
 use inker::{
     Cookie, CursorShape, FocusReason, KeyboardEvent, MouseEvent, NativeSurfaceHost, PointerEvent,
     SurfaceError, SurfaceFrame, SurfaceProducer, SurfaceSettings, WebRequestId, WebSurface,
@@ -69,8 +55,6 @@ impl SurfaceProducer for ScryingProducer {
     }
 
     fn acquire_frame(&mut self) -> Result<Option<SurfaceFrame>, SurfaceError> {
-        // Suppression is intentional while hidden. Do not turn it into a
-        // bogus stall and restart a capture that was just suspended.
         if self.hidden {
             return Ok(None);
         }

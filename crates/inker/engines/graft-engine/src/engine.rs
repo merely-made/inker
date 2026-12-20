@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `GraftEngine` — the `inker::SurfaceEngine` impl + the host-supplied
-//! `GraftProducerFactory` that builds a concrete graft surface per spawn.
-
 use std::sync::Arc;
 
 use inker::{
@@ -16,38 +7,18 @@ use inker::{
 
 use crate::producer::{GraftProducer, GraftSurface};
 
-/// Engine ID this engine registers under.
-///
-/// Not yet in `inker::routing`'s constant set; add `ENGINE_GRAFT_SERVO =
-/// "graft.servo"` there (kept out of the default policy, opt-in via pin /
-/// override, exactly like `ENGINE_SCRYING_WEB`) when wiring meerkat. The
-/// `engine_id_matches_routing_constant` assertion in `scrying-engine` is the
-/// shape to mirror once the constant exists.
 pub const GRAFT_SERVO_ENGINE_ID: &str = "graft.servo";
 
-/// Host-supplied factory that builds a concrete [`GraftSurface`] for a resolved
-/// [`SurfaceSpawnRequest`].
-///
-/// The engine can't build the surface itself: it needs the host's wgpu device
-/// and a process-scoped Servo root. With the `servo` feature,
-/// `servo::ServoGraftFactory` implements this over wgpu-graft's producer;
-/// other producers implement it themselves. The factory is handed to
-/// [`GraftEngine::new`] as an `Arc`.
 pub trait GraftProducerFactory: Send + Sync {
-    /// Build a fresh graft surface for this request, or a
-    /// [`SurfaceError::SpawnFailed`] describing why.
     fn build(&self, request: &SurfaceSpawnRequest) -> Result<Box<dyn GraftSurface>, SurfaceError>;
 }
 
-/// `inker::SurfaceEngine` impl backed by wgpu-graft.
 pub struct GraftEngine {
     declaration: PresentationDeclaration,
     factory: Arc<dyn GraftProducerFactory>,
 }
 
 impl GraftEngine {
-    /// Construct the engine. The host's `factory` knows how to build a concrete
-    /// graft surface.
     pub fn new(factory: Arc<dyn GraftProducerFactory>) -> Self {
         Self {
             declaration: PresentationDeclaration::surface(GRAFT_SERVO_ENGINE_ID),
@@ -65,15 +36,9 @@ impl SurfaceEngine for GraftEngine {
         self.declaration.reaches.a11y
     }
 
-    /// Composited frames from the Servo embedding; opaque to assistive technology, and
-    /// presents no scheme or content type, so it is reached by pin or override.
     fn declaration(&self) -> PresentationDeclaration {
         self.declaration.clone()
     }
-
-    // Accessibility remains Opaque by default. The optional GraftSurface
-    // semantic/control methods forward host exports without certifying them
-    // or promoting a factory's native assistive-technology capability.
 
     #[tracing::instrument(level = "debug", skip(self, request), fields(url = %request.url))]
     fn spawn(
@@ -102,8 +67,6 @@ mod tests {
         NavigationEvent, PhysicalPosition, PointerEvent, SurfaceSettings, WebMessage,
     };
 
-    /// Minimal surface stub: navigable, no frames, no events. Drives the spawn
-    /// pipeline through the registry without a Servo instance.
     #[derive(Default)]
     struct StubSurface {
         ordered_events: Option<std::collections::VecDeque<inker::WebSurfaceEvent>>,
@@ -422,7 +385,6 @@ mod tests {
             root,
             replacement,
         }));
-        // Exercise the public erased spawn path, not concrete producer calls.
         let mut producer = engine.spawn(&stub_request()).unwrap();
         assert_eq!(producer.set_accessibility_active(true).unwrap(), Some(root));
         for expected in updates {
@@ -446,8 +408,6 @@ mod tests {
             Err(SurfaceError::Unsupported("witness focus refusal".into()))
         );
         assert_eq!(witness.lock().unwrap().actions, vec![action, refused]);
-        // A stale queued delta is discarded by the producer's resync policy;
-        // the shared adapter must return the new root and fresh queue unchanged.
         witness
             .lock()
             .unwrap()
@@ -514,7 +474,6 @@ mod tests {
             .spawn(&decision(), &stub_request())
             .ok()
             .expect("spawn ok");
-        // StubSurface yields no frame.
         match producer.acquire_frame() {
             Ok(opt) => assert!(opt.is_none()),
             Err(err) => panic!("unexpected acquire_frame err: {err:?}"),

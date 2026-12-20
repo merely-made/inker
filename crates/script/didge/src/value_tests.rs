@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! script-rhai's value-engine tests, translated to Lua, plus the cases Lua's
-//! tables, string limit and shared namespace add.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -46,9 +37,7 @@ fn scalars_and_containers_cross_both_ways() {
         ),
     ]));
     e.set_global("input", value.clone()).unwrap();
-    // The identity: whatever goes in comes back unchanged.
     assert_eq!(e.eval("input", Budget::Steps(1000)), Ok(value));
-    // And the script can read into it (Lua counts from 1).
     assert_eq!(
         e.eval("input.count + input.ids[1]", Budget::Steps(1000)),
         Ok(ScriptValue::Int(4))
@@ -61,7 +50,6 @@ fn strings_compare_and_join() {
         run(r#"local a = "no" .. "de"; return a == "node""#),
         Ok(ScriptValue::Bool(true))
     );
-    // D7: text and numbers join with `..` and `tostring`.
     assert_eq!(
         run(r#"return "n=" .. 3 .. " " .. tostring(true)"#),
         Ok(text("n=3 true"))
@@ -86,7 +74,6 @@ fn the_sandbox_has_maths_and_no_randomness() {
             "{name}"
         );
     }
-    // Maths is Lua's: a bare name is not a function unless the host registers it.
     assert!(matches!(run("sin(1.0)"), Err(ValueError::Script(_))));
 }
 
@@ -134,7 +121,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
         Arc::new(|_: &[ScriptValue]| Err("not for you".to_string())),
     )
     .unwrap();
-    // An empty table is a list; a table of strings is a map; nil is unit.
     assert_eq!(
         e.eval(
             r#"{kind(1), kind(1.5), kind("s"), kind({}), kind({ a = 1 }), kind(nil)}"#,
@@ -150,7 +136,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
         e.eval("refuse()", Budget::Steps(1000)),
         Err(ValueError::Host("not for you".into()))
     );
-    // The host's refusal is still the host's after a script catches and rethrows.
     assert_eq!(
         e.eval(
             "local ok, err = pcall(refuse) error(err, 0)",
@@ -164,9 +149,6 @@ fn a_host_function_sees_neutral_values_and_may_refuse() {
     );
 }
 
-/// Rhai's test guards a method-style call (`a.first()`) that hands the
-/// callee the caller's own variable. Lua has no such call on a table, so the
-/// hazard does not exist; what carries over is that a call copies.
 #[test]
 fn a_host_call_leaves_the_callers_table_alone() {
     let mut e = engine();
@@ -250,12 +232,9 @@ fn each_eval_gets_a_fresh_state_over_the_globals() {
         ),
         Ok(ScriptValue::Int(14))
     );
-    // Neither the local, the new global nor the assignment survives. An
-    // unknown name is nil in Lua, not an error (D6).
     assert_eq!(e.eval("x", Budget::Steps(1000)), Ok(ScriptValue::Unit));
     assert_eq!(e.eval("leak", Budget::Steps(1000)), Ok(ScriptValue::Unit));
     assert_eq!(e.eval("g", Budget::Steps(1000)), Ok(ScriptValue::Int(1)));
-    // Setting a global again replaces it.
     e.set_global("g", ScriptValue::Int(2)).unwrap();
     assert_eq!(e.eval("g", Budget::Steps(1000)), Ok(ScriptValue::Int(2)));
 }
@@ -269,12 +248,10 @@ fn a_name_registered_twice_is_refused() {
         e.register("once", 0, f.clone()),
         Err(ValueError::Host(_))
     ));
-    // Even at another arity: the name is the unit.
     assert!(matches!(
         e.register("once", 2, f.clone()),
         Err(ValueError::Host(_))
     ));
-    // A global and a function share Lua's one namespace, so they collide.
     e.set_global("data", ScriptValue::Int(1)).unwrap();
     assert!(matches!(e.register("data", 0, f), Err(ValueError::Host(_))));
     assert!(matches!(
@@ -302,10 +279,8 @@ fn failures_are_told_apart() {
         Err(ValueError::Script(_))
     ));
     assert!(matches!(run(r#"error("boom")"#), Err(ValueError::Script(m)) if m.contains("boom")));
-    // A value the boundary cannot carry: a function, a table with a hole.
     assert!(matches!(run("function() end"), Err(ValueError::Value(_))));
     assert!(matches!(run("{1, nil, 3}"), Err(ValueError::Value(_))));
-    // D6: an unguarded comparison with a missing fact is a rule error.
     assert!(matches!(
         run("local t = {} return t.age > 2.0"),
         Err(ValueError::Script(_))
@@ -341,15 +316,12 @@ fn non_finite_floats_cross_unchanged() {
 
 #[test]
 fn the_sandbox_matches_the_block_evaluators() {
-    // Rhai refuses `import` and `eval`; piccolo ships no `require`, `load` or
-    // `dofile`, and the engine loads neither `io` nor `os`.
     assert!(run(r#"require("x")"#).is_err());
     assert!(run(r#"load("return 1")()"#).is_err());
     assert!(run(r#"io.open("x")"#).is_err());
     assert!(run("print(1)").is_err());
     assert_eq!(run("type(os)"), Ok(text("nil")));
     assert_eq!(run("type(coroutine)"), Ok(text("nil")));
-    // Recursion is bounded by the budget (Lua has no call-depth cap here).
     assert!(
         run("local function f(n) return 1 + f(n + 1) end return f(0)").is_err(),
         "recursion is capped"
@@ -381,7 +353,6 @@ fn tables_map_to_lists_and_maps_by_their_keys() {
             [10, 20, 30].map(ScriptValue::Int).to_vec()
         ))
     );
-    // Positions set out of order still make a list.
     assert_eq!(
         run("local t = {} t[2] = 'b' t[1] = 'a' return t"),
         Ok(ScriptValue::List(vec![text("a"), text("b")]))
@@ -435,7 +406,6 @@ fn a_table_holding_itself_is_refused_not_looped() {
         run("local t = {} t[1] = t return t"),
         Err(ValueError::Value(_))
     ));
-    // A shared table doubled sixty times is a small graph and a huge tree.
     assert!(matches!(
         run("local t = {1} for i = 1, 60 do t = {t, t} end return t"),
         Err(ValueError::Value(_))

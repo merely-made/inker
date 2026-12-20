@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn render(body: &str) -> EngineDocument {
@@ -31,7 +25,6 @@ fn paragraph_with_emphasis_and_link() {
     let Block::Paragraph { spans } = para else {
         panic!("expected paragraph, got {para:?}");
     };
-    // see + emphasis(the) + " " + link("docs") + " please"
     assert!(spans.iter().any(|s| matches!(s, InlineSpan::Emphasis(_))));
     assert!(
         spans
@@ -82,8 +75,6 @@ fn ordered_list_marks_ordered() {
 
 #[test]
 fn tight_list_items_carry_paragraph_content() {
-    // pulldown-cmark emits Text events directly under Item (no enclosing
-    // Tag::Paragraph) for tight lists; the converter must capture them.
     let doc = render("- one\n- two with `code`\n");
     let Block::List { items, .. } = &doc.blocks[0] else {
         panic!("expected list, got {:?}", doc.blocks[0]);

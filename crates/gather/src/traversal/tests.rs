@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::cell::Cell;
 
@@ -12,8 +6,6 @@ fn node(id: &str) -> ContentRef {
 }
 
 fn engine(reference: &ContentRef) -> Result<ContentObservation<String>, ()> {
-    // The engine generates related results, including a cycle. There is no URL
-    // or fetcher in this fixture; observation and source IDs are distinct.
     let links = match reference.node_id.as_str() {
         "root" => vec![node("irrelevant"), node("answer")],
         "answer" => vec![node("root")],

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::LinkAdornment;
 use crate::types::InteractionKind;
@@ -126,7 +120,6 @@ fn quote_emits_group_block_with_indented_children() {
         panic!("expected Group kind");
     };
     assert_eq!(children.len(), 1);
-    // Indent should push the child's left edge inward.
     assert!(
         children[0].bounds.origin.x >= style.horizontal_padding + style.indent_per_level,
         "quote child should be indented; got x={}",
@@ -204,10 +197,8 @@ fn feed_entry_composes_into_group_with_h2_summary_link() {
     let RenderedBlockKind::Group { children } = &packet.blocks[0].kind else {
         panic!("expected Group kind");
     };
-    // Heading + date + summary + article link = 4 children.
     assert_eq!(children.len(), 4);
 
-    // Article URL surfaces as an interaction region.
     assert!(
         packet.interactions.iter().any(
             |r| matches!(&r.kind, InteractionKind::Link { url } if url == "https://feed.test/x")
@@ -272,7 +263,6 @@ fn menu_row(kind: MenuItemKind, label: &str, target: Option<&str>) -> MenuRow {
     }
 }
 
-/// Each line's glyph x positions in reading order, from a text block's runs.
 fn line_glyph_xs(block: &RenderedBlock) -> Vec<Vec<f32>> {
     let RenderedBlockKind::Text { glyph_runs } = &block.kind else {
         panic!("a text block: {:?}", block.kind);
@@ -316,8 +306,6 @@ fn menu_label_column_starts_at_one_x_in_every_row() {
     };
     let rows = vec![
         menu_row(MenuItemKind::Info, labels[0], None),
-        // An info row has an empty type label; its text lines up with the
-        // others only if the type column is padded.
         MenuRow {
             kind: MenuItemKind::Info,
             marker: Some('i'),

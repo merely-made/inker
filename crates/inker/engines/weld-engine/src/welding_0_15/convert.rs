@@ -1,9 +1,5 @@
-//! Frames, errors, cookies and input events between Inker and welding 0.15.
-
 use super::*;
 
-/// Only upload pixels that the producer actually supplied. Never switch
-/// policies or read a native GPU allocation back after a failed import.
 pub(super) fn prepare_frame(
     native: NativeFrame,
     host: Option<&HostWgpuContext>,
@@ -203,7 +199,6 @@ pub fn map_mouse(event: InkerMouseEvent) -> Result<WeldingMouseEvent, SurfaceErr
     })
 }
 
-/// Preserve richer host mouse input without lowering through legacy MouseEvent.
 pub fn map_mouse_pointer(event: PointerEvent) -> Result<WeldingMouseEvent, SurfaceError> {
     if event.pointer_type != PointerType::Mouse {
         return Err(SurfaceError::Unsupported(
@@ -283,7 +278,6 @@ pub fn map_keyboard(event: KeyboardEvent) -> KeyEvent {
         },
         windows_key_code: event.key_code as i32,
         native_key_code: event.scan_code as i32,
-        // Composed text is dispatched separately as CHAR after raw key down.
         character: None,
         modifiers: map_modifiers(event.modifiers),
     }
@@ -292,8 +286,6 @@ pub fn map_keyboard(event: KeyboardEvent) -> KeyEvent {
 pub(super) fn map_character(event: &KeyboardEvent, character: char) -> KeyEvent {
     KeyEvent {
         kind: KeyEventKind::Char,
-        // CEF CHAR uses the character code. Virtual A (65) would insert "A"
-        // even when the host supplied lowercase "a".
         windows_key_code: character as i32,
         native_key_code: event.scan_code as i32,
         character: Some(character),

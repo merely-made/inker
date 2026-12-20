@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Type translations between `inker` surface-engine types and the
-//! `scrying` producer trait's vocabulary.
-//!
-//! Inker stays portable to wasm32 / browser targets so its event types are
-//! a portable subset. Scrying is platform-bound and richer (drag input,
-//! download events, accelerator keys, etc.). These functions are the bridge:
-//! they map the inker subset into scrying's superset on the way in (input
-//! forwarding) and lossy-map scrying's events to inker's subset on the way
-//! out (host polling). Events that have no inker equivalent are dropped at
-//! the boundary today; a richer host can downcast to the concrete scrying
-//! producer for the full event stream.
-
 use inker::{
     Cookie as InkerCookie, CookieAttributeCapabilities, CookieCapabilities,
     CursorShape as InkerCursorShape, DocumentCapabilities, DragDropCapabilities,
@@ -43,8 +25,6 @@ use scrying::{
     native_frame::NativeFrame as ScryingNativeFrame, native_frame::SyncMechanism,
 };
 
-// ── Errors ────────────────────────────────────────────────────────────
-
 pub fn map_error(err: WebSurfaceError) -> SurfaceError {
     match err {
         WebSurfaceError::Unsupported(s) => SurfaceError::Unsupported(s.to_string()),
@@ -55,16 +35,10 @@ pub fn map_error(err: WebSurfaceError) -> SurfaceError {
         WebSurfaceError::NotReady(s) => SurfaceError::FrameAcquisitionFailed(s.to_string()),
         WebSurfaceError::Interop(e) => SurfaceError::FrameAcquisitionFailed(format!("{e}")),
         WebSurfaceError::Platform(s) => SurfaceError::SpawnFailed(s),
-        // WebSurfaceError is non_exhaustive from scrying 0.8.
         e => SurfaceError::Unsupported(e.to_string()),
     }
 }
 
-// ── Frames ────────────────────────────────────────────────────────────
-
-/// An owned Scry native frame held intact until its selected host importer
-/// consumes it. Use [`into_scrying_native_frame`] to recover the frame from an
-/// Inker [`SurfaceFrame`] before calling Scry's `TextureImporter`.
 pub struct ScryingNativeFramePayload {
     frame: ScryingNativeFrame,
 }
@@ -82,8 +56,6 @@ impl ScryingNativeFramePayload {
         Self { frame }
     }
 
-    /// Consume this payload, preserving Scry/Graft descriptor and retain
-    /// custody for its native importer.
     pub fn into_native_frame(self) -> ScryingNativeFrame {
         self.frame
     }
@@ -99,10 +71,6 @@ impl OwnedSurfaceFrame for ScryingNativeFramePayload {
     }
 }
 
-/// Recover Scry's owned native frame from a surface frame.
-///
-/// A mismatched payload leaves the complete `SurfaceFrame` intact for the
-/// caller, including any other engine's ownership obligation.
 pub fn into_scrying_native_frame(frame: SurfaceFrame) -> Result<ScryingNativeFrame, SurfaceFrame> {
     let SurfaceFrame {
         texture,
@@ -125,17 +93,12 @@ pub fn into_scrying_native_frame(frame: SurfaceFrame) -> Result<ScryingNativeFra
     }
 }
 
-/// Map Scry's frame enum to Inker's. Native frames retain their complete owned
-/// payload; CPU snapshots and overlays remain unsupported by Inker's v1 frame
-/// transport and return `None`.
 pub fn map_frame(frame: WebSurfaceFrame, fence_handle: Option<u64>) -> Option<SurfaceFrame> {
     match frame {
         WebSurfaceFrame::Native(native) => map_native_frame(native, fence_handle),
         WebSurfaceFrame::CpuRgba { .. }
         | WebSurfaceFrame::PngSnapshot { .. }
         | WebSurfaceFrame::OverlayOnly => None,
-        // `WebSurfaceFrame` is `#[non_exhaustive]`; unknown future variants
-        // have no inker-shaped path until they're explicitly mapped.
         _ => None,
     }
 }
@@ -171,8 +134,6 @@ fn map_native_frame(frame: ScryingNativeFrame, fence_handle: Option<u64>) -> Opt
             img.generation,
             SurfaceSyncHandle::None,
         ),
-        // `NativeFrame` is `#[non_exhaustive]`; unknown future frames need an
-        // explicit metadata mapping before Inker can describe them.
         _ => return None,
     };
     Some(SurfaceFrame {
@@ -194,8 +155,6 @@ fn map_texture_format(format: wgpu::TextureFormat) -> SurfaceTextureFormat {
         other => SurfaceTextureFormat::Other(format!("{other:?}")),
     }
 }
-
-// ── Cookies ───────────────────────────────────────────────────────────
 
 pub fn map_cookie(cookie: &InkerCookie) -> scrying::Cookie {
     scrying::Cookie {
@@ -241,8 +200,6 @@ fn map_same_site_from_scrying(same_site: ScryingSameSite) -> InkerSameSite {
     }
 }
 
-// ── Input ─────────────────────────────────────────────────────────────
-
 pub fn map_mouse(ev: InkerMouseEvent) -> ScryingMouseInput {
     let (kind, mouse_data) = mouse_kind_to_scrying(ev.kind);
     ScryingMouseInput {
@@ -262,7 +219,6 @@ fn mouse_kind_to_scrying(kind: InkerMouseEventKind) -> (ScryingMouseEventKind, i
             (ScryingMouseEventKind::Wheel, delta_y as i32)
         },
         InkerMouseEventKind::ScrollLines { delta_y, .. } => {
-            // Convert lines to wheel deltas (120 per line, Win32 convention).
             (ScryingMouseEventKind::Wheel, (delta_y * 120.0) as i32)
         },
     }
@@ -358,8 +314,6 @@ pub fn map_focus_reason(reason: InkerFocusReason) -> ScryingFocusReason {
     }
 }
 
-// ── Settings ──────────────────────────────────────────────────────────
-
 pub fn map_settings(s: &SurfaceSettings) -> WebSurfaceSettings {
     WebSurfaceSettings {
         zoom_factor: Some(s.zoom_factor),
@@ -371,8 +325,6 @@ pub fn map_settings(s: &SurfaceSettings) -> WebSurfaceSettings {
         inactive_scheduling_policy: None,
     }
 }
-
-// ── Capabilities ──────────────────────────────────────────────────────
 
 pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilities {
     let transport_supported = capability_status(caps.imported_texture);
@@ -445,9 +397,6 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
             page_zoom: WebFeatureStatus::unsupported(
                 "the portable Scry producer forwards legacy zoom settings without typed readback",
             ),
-            // P1 defines a correlated capture protocol. The legacy CPU
-            // snapshot capability cannot satisfy it until this adapter accepts
-            // requests and emits correlated completions.
             page_capture: WebFeatureStatus::unsupported(
                 "scrying CPU snapshots are not wired to Inker's correlated page-capture protocol",
             ),
@@ -512,9 +461,6 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
     }
 }
 
-// A projected request event is useful without completing the backend's control
-// path. Keep that implemented subset partial, including the backend's own
-// limits, rather than inheriting its fuller producer capability.
 fn projected_event_capability(
     status: ScryingCapabilityStatus,
     projection: &str,

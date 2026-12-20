@@ -1,29 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Finger engine — RFC 1288 finger protocol responses.
-//!
-//! Finger responses are plain text — login info, idle time, mail status,
-//! `.plan` and `.project` files. There is no structured format beyond the
-//! lines themselves, so this engine delegates to [`TextEngine`] and tags the
-//! content type as `text/x-finger` when the host hasn't supplied one.
-//!
-//! The engine exists as a distinct lane (rather than routing `finger://`
-//! straight to `nematic.text`) so telemetry / logging / future
-//! finger-specific structure handling have a stable engine ID to attach to.
-
 use inker::{DocumentProvenance, Engine, EngineDocument, EngineError, EngineInput};
 
 use crate::TextEngine;
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.finger";
 
-/// Finger protocol engine. Wraps [`TextEngine`] with finger-specific
-/// content-type tagging.
 pub struct FingerEngine {
     text: TextEngine,
 }
@@ -52,8 +32,6 @@ impl Engine for FingerEngine {
         if input.content_type.is_none() {
             doc.content_type = "text/x-finger".to_string();
         }
-        // Override the inner text-engine provenance with this engine's own
-        // ID so consumers see "nematic.finger" as the source kind.
         doc.provenance = DocumentProvenance::for_engine(self.engine_id(), &input.address);
         Ok(doc)
     }
@@ -80,7 +58,6 @@ mod tests {
             "Login: alice              Name: Alice Example\nDirectory: /home/alice    Shell: /bin/zsh\n",
         );
         assert_eq!(doc.content_type, "text/x-finger");
-        // Body is a literal record: columns and blank lines are significant.
         assert_eq!(doc.blocks.len(), 1);
         assert!(matches!(doc.blocks[0], inker::Block::Preformatted { .. }));
     }

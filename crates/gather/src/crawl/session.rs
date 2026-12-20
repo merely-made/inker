@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Destination binding for a gathering run. Gathering produces content of a
-//! caller-owned type `T`; the session tags each run's output with a caller-owned
-//! destination `D`. A host binds its own pair (Mere's was a graph id and a graph
-//! contribution) and decides when and with what authority to apply them.
-
 use super::*;
 
 pub struct CrawlSession<D, T> {
@@ -112,7 +101,6 @@ impl<D, T> Drop for CrawlSession<D, T> {
     }
 }
 
-/// Ignore superseded runs before looking at the destination or progress.
 pub fn fold_event<D: Copy, T>(
     event: CrawlEvent<T>,
     active_run: u64,

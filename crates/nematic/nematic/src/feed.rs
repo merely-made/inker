@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Feed engine — RSS 2.0, Atom 1.0, and JSON Feed 1.x into a portable document.
-//!
-//! RSS / Atom (XML) parsing lives in [`errand::parse::feed`] (shared with the
-//! native genet feed view); JSON Feed is parsed here with serde, since errand (a
-//! transport crate) should not carry a JSON dependency. Both flavours land in
-//! errand's [`Feed`] shape, so they share [`build_document_blocks`].
-//!
-//! The output layout: the feed title becomes [`EngineDocument::title`]; the feed
-//! emits one [`Block::FeedHeader`] (when it carries channel metadata) then
-//! one [`Block::FeedEntry`] per item. Summaries are de-tagged to plain
-//! text (lossy v1), and the count of stripped entries surfaces as a
-//! `DegradedRendering` diagnostic.
-//!
-//! An entry that carries its body gets a `content_address`: the feed address
-//! with the entry's guid as its fragment. Asked for that address, the engine
-//! renders the entry as its own document (see `article`).
-
 mod article;
 
 use errand::parse::feed::{Feed, FeedEntry, parse as parse_feed_xml, strip_html_tags};
@@ -30,10 +7,8 @@ use inker::{
 };
 use serde::Deserialize;
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.feed";
 
-/// RSS / Atom / JSON Feed engine.
 pub struct FeedEngine;
 
 impl FeedEngine {
@@ -90,10 +65,6 @@ impl Engine for FeedEngine {
     }
 }
 
-/// Decide whether `input` is a JSON Feed rather than RSS/Atom XML. Prefers the
-/// declared content type; an XML/RSS/Atom type short-circuits to the XML walker.
-/// With no usable content type, sniff the body: a JSON Feed is an object, so the
-/// first non-whitespace byte is `{`.
 fn looks_like_json_feed(input: &EngineInput) -> bool {
     if let Some(content_type) = &input.content_type {
         let lowered = content_type.to_ascii_lowercase();
@@ -107,8 +78,6 @@ fn looks_like_json_feed(input: &EngineInput) -> bool {
     input.body.trim_start().starts_with('{')
 }
 
-/// JSON Feed 1.x top-level object. Only the fields nematic projects are modelled;
-/// unknown keys are ignored (forward-compatible with 1.1+).
 #[derive(Deserialize)]
 struct JsonFeed {
     title: Option<String>,
@@ -133,8 +102,6 @@ struct JsonFeedItem {
     date_modified: Option<String>,
 }
 
-/// Parse a JSON Feed 1.x document into errand's [`Feed`] shape, so it shares
-/// [`build_document_blocks`] with the XML path.
 fn parse_json(body: &str) -> Result<Feed, EngineError> {
     let feed: JsonFeed = serde_json::from_str(body)
         .map_err(|err| EngineError::InvalidContent(format!("JSON Feed parse failed: {err}")))?;
@@ -154,15 +121,11 @@ fn parse_json(body: &str) -> Result<Feed, EngineError> {
         let published = trimmed_some(item.date_published);
         let updated = trimmed_some(item.date_modified);
         let date = published.clone().or_else(|| updated.clone());
-        // The full body for the entry's own document: HTML as given, plain text
-        // kept verbatim inside a preformatted block.
         let content = trimmed_some(item.content_html.clone()).or_else(|| {
             trimmed_some(item.content_text.clone())
                 .map(|text| format!("<pre>{}</pre>", escape_html(&text)))
         });
 
-        // Mirror the XML path: prefer summary, then plain-text content, then HTML
-        // content; strip tags and count the strip for the degraded hint.
         let summary = trimmed_some(item.summary)
             .or_else(|| trimmed_some(item.content_text))
             .or_else(|| trimmed_some(item.content_html))
@@ -193,26 +156,18 @@ fn parse_json(body: &str) -> Result<Feed, EngineError> {
     Ok(out)
 }
 
-/// Escape text for an HTML body.
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
 
-/// Trim a JSON string field, dropping it if empty after trimming.
 fn trimmed_some(value: Option<String>) -> Option<String> {
     value
         .map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
 }
 
-/// Build the block list and any diagnostics from a parsed [`Feed`].
-///
-/// Emits one [`Block::FeedHeader`] when the feed carries channel-level
-/// metadata, then one [`Block::FeedEntry`] per item. These semantic blocks
-/// preserve RSS / Atom intent (a feed entry is distinct from "a paragraph with a
-/// link in it") so downstream intelligence can match on type, not just text.
 fn build_document_blocks(feed: Feed, address: &str) -> (Vec<Block>, Vec<DocumentDiagnostic>) {
     let mut blocks = Vec::with_capacity(feed.entries.len() + 1);
 
@@ -265,6 +220,5 @@ fn build_document_blocks(feed: Feed, address: &str) -> (Vec<Block>, Vec<Document
     (blocks, diagnostics)
 }
 
-// Tests live in `feed/tests.rs` to keep this file under the 600-LOC ceiling.
 #[cfg(test)]
 mod tests;

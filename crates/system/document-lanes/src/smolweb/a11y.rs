@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The smolweb document's accessibility projection.
-//!
-//! A screen reader reads a smolweb page through this: every visible block
-//! with its role and its laid-out box, every link, submission and collapsible
-//! heading as a node it can focus, scroll to and activate, in document order.
-//! It is built from the engine document (what each block is) and the retained
-//! document-canvas packet (where each block and interaction is), and it is
-//! published only after a frame has presented that packet.
-//!
-//! Hosts lower it through `DocumentSession::accessibility_projection`; Click
-//! travels through `accessibility_click_target` and the host's ordinary
-//! pointer path, and Focus and ScrollIntoView through
-//! `dispatch_accessibility_action`.
-//!
-//! Turnstone's unusual-protocols plan, stage S8 (Mere half, its U16).
-
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
@@ -33,23 +11,14 @@ use inker::{
 
 use super::{Focus, SmolwebDocument, rect_contains};
 
-/// What a projected node stands for. Kept per id so an action addressed to a
-/// node is checked against the current document, not against the geometry
-/// the screen reader last saw.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum NodeKey {
     Root,
-    /// A block, by its path through the rendered packet's source indices.
     Block(Vec<usize>),
-    /// One run of text inside a block, by its position among the block's
-    /// children.
     Text(Vec<usize>, usize),
-    /// One keyboard focus stop: a link, a submission or a collapsible heading.
     Stop(Focus),
 }
 
-/// Engine-local node ids, allocated once per key and never reused, so a
-/// queued action can only become stale, never land on a different node.
 #[derive(Debug, Default)]
 pub(crate) struct NodeIds {
     ids: HashMap<NodeKey, DocumentA11yNodeId>,
@@ -82,13 +51,9 @@ const LIMITATIONS: [&str; 2] = [
     "Preformatted and code blocks are one text node each.",
 ];
 
-/// A keyboard stop, with the indices of its interaction regions.
 type Stop = (Focus, Vec<usize>);
 
 impl SmolwebDocument {
-    /// The projection's revision: it changes whenever geometry, scroll, size
-    /// or focus does, so a host can tell a stale node or action from a
-    /// current one.
     pub(crate) fn accessibility_revision(&self) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.layout_generation.hash(&mut hasher);
@@ -99,8 +64,6 @@ impl SmolwebDocument {
         hasher.finish()
     }
 
-    /// The current projection, or `None` before a frame has presented the
-    /// retained layout.
     pub(crate) fn accessibility_projection(
         &self,
         ids: &mut NodeIds,
@@ -126,7 +89,6 @@ impl SmolwebDocument {
                 .iter()
                 .find(|rendered| rendered.source_block_index == index)
             else {
-                // Collapsed under a heading, or empty: not presented.
                 continue;
             };
             if let Some(child) = builder.block(block, rendered, vec![index], root) {
@@ -163,10 +125,6 @@ impl SmolwebDocument {
         ))
     }
 
-    /// A current, visible point on a link, submission or collapsible heading,
-    /// for the host's ordinary click path. `None` when the node is stale, not
-    /// clickable, or scrolled out of view (the host asks for ScrollIntoView
-    /// first).
     pub(crate) fn accessibility_click_target(
         &self,
         ids: &NodeIds,
@@ -207,9 +165,6 @@ impl SmolwebDocument {
         None
     }
 
-    /// Focus or scroll to a node. Returns `true` only for a current revision,
-    /// a known node and an action that node advertises. Click returns
-    /// `false`: it travels through the click target and the pointer path.
     pub(crate) fn dispatch_accessibility_action(
         &mut self,
         ids: &NodeIds,
@@ -238,8 +193,6 @@ impl SmolwebDocument {
                 true
             },
             (DocumentA11yAction::ScrollIntoView, NodeKey::Block(path) | NodeKey::Text(path, _)) => {
-                // A list item, table row or cell scrolls with the nearest
-                // block its path reaches.
                 let Some(bounds) = (1..=path.len())
                     .rev()
                     .find_map(|len| self.block_at_path(&path[..len]))
@@ -288,9 +241,6 @@ impl SmolwebDocument {
             .clamp(0.0, self.max_scroll_x());
     }
 
-    /// A packet rectangle in the session's viewport coordinates, unclipped:
-    /// a node below the fold keeps its true place, so a screen reader can
-    /// ask to scroll to it.
     fn viewport_bounds(&self, rect: Rect) -> Option<DocumentA11yBounds> {
         let bounds = DocumentA11yBounds {
             x: rect.origin.x - self.scroll_x,
@@ -305,10 +255,8 @@ impl SmolwebDocument {
     }
 }
 
-/// One child inside a block's text, in reading order.
 enum Piece {
     Text(String),
-    /// A link, in-page link or submission, with its readable label.
     Stop {
         submit: bool,
         label: String,
@@ -403,12 +351,9 @@ struct Builder<'a> {
     ids: &'a mut NodeIds,
     nodes: Vec<DocumentA11yNode>,
     stops: Vec<Stop>,
-    /// Stops already given to a node.
     consumed: Vec<bool>,
 }
 
-/// How a row's kind reads aloud: "Directory", "Search". Info rows are
-/// plain text and read as their label alone.
 fn kind_name(kind: MenuItemKind) -> String {
     if kind == MenuItemKind::Info {
         return String::new();
@@ -421,8 +366,6 @@ fn kind_name(kind: MenuItemKind) -> String {
         .unwrap_or_default()
 }
 
-/// The boxes of a text block's laid-out lines, top to bottom: runs that share
-/// a baseline are one line, spanning the block's width.
 fn line_boxes(rendered: &RenderedBlock) -> Vec<Rect> {
     let RenderedBlockKind::Text { glyph_runs } = &rendered.kind else {
         return Vec::new();

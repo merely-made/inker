@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared retained-clip presentation. The caller admits bytes and owns playback.
 use eidetic::{Hash, ManifestId, clip_profile::PortableClipV1};
 pub use gather::portable_clip::ClipLimits;
 use inker::{Block, EngineDocument, InlineSpan};
@@ -75,8 +68,6 @@ pub enum ClipBody {
     Voice(Vec<u8>),
 }
 
-/// A selected-body copy, validated by Fleece from this caller's store. Custody
-/// manifests, seal material and private backing are never serialized into it.
 pub struct ClipExport {
     pub bytes: Vec<u8>,
     pub filename: String,
@@ -254,8 +245,6 @@ impl ClipView {
         }
     }
 
-    /// A verified, rebuildable decoder cache. Durable authority stays with the
-    /// retained bytes; incoming packages cannot choose a filesystem path.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn playback_path(&self, root: &Path) -> Result<PathBuf, String> {
         let ClipBody::Voice(bytes) = &self.body else {

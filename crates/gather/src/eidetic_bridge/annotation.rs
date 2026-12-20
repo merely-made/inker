@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl FleeceAnnotationRecord {
@@ -25,8 +21,6 @@ impl FleeceAnnotationRecord {
         Ok(record)
     }
 
-    /// Validate the retained canonical text, both selector forms, capture
-    /// bindings, and the serialized interchange envelope before use.
     pub fn validate_integrity(&self) -> Result<()> {
         self.extraction.validate_integrity()?;
         if self.target.target_type != "SpecificResource"
@@ -58,7 +52,6 @@ impl FleeceAnnotationRecord {
         Ok(())
     }
 
-    /// Serialize the complete W3C Web Annotation JSON-LD envelope.
     pub fn annotation_json_ld(&self) -> Result<Vec<u8>> {
         self.validate_integrity()?;
         serde_json::to_vec(&self.annotation)

@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use eidetic_search::goal::SelectionRule;
 
-/// A map of what the host retains. There is no network behind it.
 #[derive(Default)]
 struct Held {
     sources: HashMap<RecallSourceId, RetainedObservation>,
@@ -120,7 +113,6 @@ fn goal_satisfied_stops_with_cited_versions_and_reasons() {
         RetainedLimits::default(),
     );
     assert_eq!(report.stop, RetainedStop::GoalSatisfied);
-    // The labelled link was chosen over the older, irrelevant one.
     assert_eq!(held.lookups, vec![id("a"), id("b")]);
     let choice = &report.goal.selections[1];
     assert_eq!(choice.source, id("b"));
@@ -170,7 +162,6 @@ fn omissions_are_reported() {
     );
     assert_eq!(report.traversal.omissions.fanout, 1);
     assert_eq!(report.receipt().omissions.fanout, 1);
-    // `cooking` was admitted first, so the labelled link was the one left out.
     assert!(held.lookups.contains(&id("cooking")));
     assert!(!held.lookups.contains(&id("b")));
 }
@@ -261,7 +252,6 @@ fn request_budget_stops_with_its_own_reason() {
     );
     assert_eq!(report.stop, RetainedStop::RequestBudget);
     assert_eq!(report.requests, 2);
-    // The second visit was still assessed.
     assert_eq!(report.goal.assessments.len(), 2);
     assert_eq!(held.lookups.len(), 2);
 }
@@ -290,7 +280,6 @@ fn byte_budget_refuses_the_overflowing_source_and_stops() {
             remaining: 5
         }
     );
-    // Nothing further was looked up after the refusal.
     assert_eq!(held.lookups.len(), 2);
 }
 
@@ -404,7 +393,6 @@ mod model_driver {
     };
     use std::collections::BTreeMap;
 
-    /// "borrow" and "ownership" share an axis though they share no token.
     struct Stub;
     impl GoalEmbedder for Stub {
         fn envelope(&self) -> EmbeddingEnvelopeV1 {
@@ -472,8 +460,6 @@ mod model_driver {
         assert!(s1.model.is_none() && s1.receipt().model.is_none());
 
         let (report, _) = model_run(&mut modelled);
-        // The model chose the paraphrase link over the older pasta one, and
-        // the trace keeps what was offered, which S1's record does not.
         assert_eq!(modelled.lookups, vec![id("a"), id("o"), id("cooking")]);
         let second = &report.selections[1];
         assert_eq!(second.candidates.len(), 2);
@@ -481,7 +467,6 @@ mod model_driver {
         let record = report.model.as_ref().expect("model record");
         assert_eq!(record.selections[1].winner, SelectionWinner::Model);
         assert_eq!(report.goal, record.s1, "S1's record is carried unchanged");
-        // Only the paraphrase matched, so the traversal's verdicts are the model's.
         assert_eq!(record.matched, 1);
         let verdicts: Vec<_> = report.receipt().visits.iter().map(|v| v.verdict).collect();
         assert_eq!(verdicts, vec![GoalVerdict::Continue, GoalVerdict::Match, GoalVerdict::Continue]);

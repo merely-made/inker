@@ -1,63 +1,27 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-role document style sheet.
-//!
-//! [`DocumentStyleSheet`] is the typography + spacing authority for document
-//! layout: a table keyed by semantic block role. Each role carries a full
-//! [`BlockStyle`] descriptor (font family, weight, size, italic, color token,
-//! wrap policy, spacing); a single [`DocumentStyleSheet::resolve`] call turns a
-//! [`BlockRole`] into a [`ResolvedBlockStyle`] the layout pass consumes. This is
-//! the seam that lets every document engine (smolweb, markdown, gopher, feed,
-//! knot) be styled per block-kind and, later, user-customised — the
-//! "customizable like Geopard" capability, generalised past Gemtext.
-//!
-//! `default()` is the built-in look (14px body, system-ui / monospace
-//! families, the near-black light palette). Colors are named via
-//! [`ColorToken`] and resolved against the sheet's [`ColorVocabulary`]; a
-//! later phase sources that palette from the live theme. See
-//! `design_docs/inker_docs/implementation_strategy/2026-06-21_document_style_sheet_plan.md`.
-
 use inker::FoldMarkers;
 use serde::{Deserialize, Serialize};
 
 use crate::style::ColorVocabulary;
 
-/// Where a role's font comes from. `Inherit*` defer to the sheet's global
-/// family names; `Explicit` names a face directly (for user overrides).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FontChoice {
-    /// The sheet's `body_font_family`.
     InheritBody,
-    /// The sheet's `mono_font_family`. Also marks the role monospace.
     InheritMono,
-    /// A named face, resolved by the host's font system.
     Explicit(String),
 }
 
-/// How a role's font size is expressed. `ScaleOfBody` multiplies the sheet's
-/// `body_font_size`; `Absolute` is a fixed pixel size.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SizeSpec {
     Absolute(f32),
     ScaleOfBody(f32),
 }
 
-/// Whether a role's text wraps to the available width. `NoWrap` is a P4
-/// affordance (the renderer horizontally scrolls); the default sheet wraps
-/// every role, matching today's behaviour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WrapPolicy {
     Wrap,
     NoWrap,
 }
 
-/// Whether a reader honors source-specified inline colors and underlines.
-/// This is a host-selectable accessibility/contrast override, not a parser
-/// decision; source facts remain in the document either way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourcePresentation {
     #[default]
@@ -65,10 +29,6 @@ pub enum SourcePresentation {
     Reader,
 }
 
-/// A semantic color slot, resolved against the sheet's [`ColorVocabulary`]
-/// (and, in a later phase, the live theme). Naming a token rather than a
-/// literal RGBA means a single palette change re-themes every role that uses
-/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColorToken {
     BodyText,
@@ -79,67 +39,35 @@ pub enum ColorToken {
     Rule,
 }
 
-/// How to adorn inline links. `SchemeArrow` is the Geopard-style prefix: an
-/// arrow chosen by whether the link leaves the document's own protocol. The
-/// prefix renders as part of the link (link-colored, inside the hit region).
-/// The default is the one both link tokens start from.
-/// How a soft line break is laid out: a source line boundary inside one
-/// paragraph, such as gemtext's consecutive text lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SoftBreak {
-    /// The break becomes a space and the paragraph wraps to the column.
     #[default]
     Reflow,
-    /// The break stays a line break, as the source wrote it (poems,
-    /// addresses, deliberate layout).
     Preserve,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LinkAdornment {
-    /// No prefix; the link text renders as-is.
     None,
-    /// `⇒ ` (U+21D2) for in-protocol / relative links, `→ ` (U+2192) for
-    /// links that leave the document's protocol.
     #[default]
     SchemeArrow,
-    /// A theme's own prefix for every link the token covers, laid out
-    /// verbatim, so it carries its own separator as fold markers do. Empty
-    /// means no prefix.
     Glyph(String),
 }
 
 impl LinkAdornment {
-    /// The prefix string for a link, or `None` if no adornment applies.
-    ///
-    /// The external marker was `⇗` (U+21D7), `⇒` turned diagonal, and it
-    /// rendered as a .notdef box on every capsule. Times New Roman is what a
-    /// Windows host resolves generic `serif` to, and it covers only the
-    /// straight arrows -- U+2190..U+2195 and U+21D0..U+21D5. It has no
-    /// diagonal arrow at either weight, so `↗` fares no better: asking for it
-    /// with text presentation gives the same box, and asking without gives the
-    /// colour emoji face painting a blue badge mid-sentence (U+2197 is
-    /// Emoji=Yes, Emoji_Presentation=No, and parley's per-cluster fallback
-    /// reaches the emoji font but not another text face).
-    ///
-    /// So the distinction is carried by weight rather than direction, in the
-    /// one arrow family the body face actually has.
     pub fn prefix_for(&self, url: &str, base_scheme: Option<&str>) -> Option<&str> {
         match self {
             LinkAdornment::None => None,
             LinkAdornment::SchemeArrow => Some(if link_is_external(url, base_scheme) {
-                "\u{2192} " // → leaves the document's protocol
+                "\u{2192} "
             } else {
-                "\u{21d2} " // ⇒ stays in-protocol (or relative)
+                "\u{21d2} "
             }),
             LinkAdornment::Glyph(glyph) => Some(glyph.as_str()).filter(|glyph| !glyph.is_empty()),
         }
     }
 }
 
-/// The scheme of a URL — the part before the first `:`, if it is a valid
-/// scheme. Relative URLs (no scheme) return `None`. Used to derive a
-/// document's base scheme from its address and to classify its links.
 pub fn url_scheme(url: &str) -> Option<&str> {
     let idx = url.find(':')?;
     let scheme = &url[..idx];
@@ -157,9 +85,6 @@ pub fn url_scheme(url: &str) -> Option<&str> {
     }
 }
 
-/// Whether a link leaves the document's protocol. Relative and same-scheme
-/// links are in-protocol; a different scheme is external. With no known base
-/// scheme, an absolute link is treated as external.
 fn link_is_external(url: &str, base_scheme: Option<&str>) -> bool {
     match (url_scheme(url), base_scheme) {
         (None, _) => false,
@@ -168,12 +93,9 @@ fn link_is_external(url: &str, base_scheme: Option<&str>) -> bool {
     }
 }
 
-/// The outline painted around the keyboard-focused interaction (plan
-/// decision 12). Stock NomadNet paints none; a zero `width` matches it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FocusIndicator {
     pub color: ColorToken,
-    /// Outline thickness in logical pixels.
     pub width: f32,
 }
 
@@ -186,8 +108,6 @@ impl Default for FocusIndicator {
     }
 }
 
-/// Which role to resolve. Carries the heading level inline, since heading
-/// size is intrinsically per-level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockRole {
     Body,
@@ -197,36 +117,26 @@ pub enum BlockRole {
     Badge,
 }
 
-/// Style descriptor for a single block role.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BlockStyle {
-    /// Optional role leading; absent values retain the sheet-wide default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_height_ratio: Option<f32>,
     pub family: FontChoice,
-    /// CSS-style weight (400 = normal, 700 = bold). Layout treats `>= 700` as
-    /// bold for parity with the current `bool` flag.
     pub weight: u16,
     pub size: SizeSpec,
     pub italic: bool,
     pub color: ColorToken,
     pub wrap: WrapPolicy,
-    /// Vertical space (px) above the block.
     pub spacing_above: f32,
-    /// Vertical space (px) below the block.
     pub spacing_below: f32,
 }
 
-/// Heading style. Distinct from [`BlockStyle`] because heading size is a
-/// per-level array, not a single [`SizeSpec`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeadingStyle {
-    /// Optional role leading; absent values retain the sheet-wide default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_height_ratio: Option<f32>,
     pub family: FontChoice,
     pub weight: u16,
-    /// Font size per level (index 0 = h1, …, index 5 = h6).
     pub sizes: [f32; 6],
     pub italic: bool,
     pub color: ColorToken,
@@ -235,8 +145,6 @@ pub struct HeadingStyle {
     pub spacing_below: f32,
 }
 
-/// The per-role descriptors. Named fields rather than a map: typed,
-/// serde-clean, and there is a fixed, small set of text-bearing roles.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RoleStyles {
     pub body: BlockStyle,
@@ -246,8 +154,6 @@ pub struct RoleStyles {
     pub badge: BlockStyle,
 }
 
-/// A role resolved against a sheet: exactly the fields the layout pass needs
-/// to build a `TextBaseStyle` plus its block spacing, color, and wrap policy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedBlockStyle {
     pub font_size: f32,
@@ -258,88 +164,49 @@ pub struct ResolvedBlockStyle {
     pub line_height_ratio: f32,
     pub spacing_above: f32,
     pub spacing_below: f32,
-    /// Premultiplied RGBA in 0..=1 (the `netrender::Scene` format). The
-    /// block's base text color; the layout pass bakes it onto each glyph run.
     pub color: [f32; 4],
-    /// Wrap policy: `Wrap` constrains the block to the content width; `NoWrap`
-    /// lays it out on its natural width and overflows for the host to scroll
-    /// (e.g. code blocks). The default sheet wraps every role.
     pub wrap: WrapPolicy,
 }
 
-/// The document style sheet: global metrics + per-role descriptors.
-///
-/// [`Self::default`] is the built-in look. The per-block constants that used
-/// to be flat fields (paragraph spacing, heading spacing, heading sizes) now
-/// live inside the role descriptors in [`RoleStyles`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DocumentStyleSheet {
-    /// Base body size (px). `ScaleOfBody` sizes multiply this.
     pub body_font_size: f32,
-    /// Body font family name (resolved by the host's font system).
     pub body_font_family: String,
-    /// Monospace family name for code blocks + inline code.
     pub mono_font_family: String,
-    /// Line-height multiplier shared by all roles (e.g. 1.4 = 140%).
     pub line_height_ratio: f32,
-    /// Horizontal indent (px) per nesting level for quotes / lists.
     pub indent_per_level: f32,
-    /// Horizontal padding (px) inside the viewport.
     pub horizontal_padding: f32,
-    /// Optional maximum width (px) for the readable document column. When
-    /// present, the layout centres that column inside the viewport while
-    /// retaining `horizontal_padding` as the narrow-viewport minimum.
     pub max_content_width: Option<f32>,
-    /// Vertical padding (px) at the top + bottom of the viewport.
     pub vertical_padding: f32,
-    /// Palette the [`ColorToken`]s resolve against.
     pub colors: ColorVocabulary,
-    /// How inline links are adorned (the `⇒` / `→` scheme arrows, or a
-    /// theme's glyph).
     pub link_adornment: LinkAdornment,
-    /// How in-page links are adorned, apart from `link_adornment` so a theme
-    /// can tell a jump within the page from leaving it (plan decision 15).
-    /// Under `SchemeArrow` an in-page link takes the in-protocol arrow.
     #[serde(default)]
     pub in_page_link_adornment: LinkAdornment,
-    /// Preserve source inline styling by default. A reader may select
-    /// [`SourcePresentation::Reader`] for its own contrast-safe palette.
     #[serde(default)]
     pub source_presentation: SourcePresentation,
-    /// Open and closed markers for collapsible headings. Inker's shared token
-    /// (plan decision 17), so renderers without this sheet show the same glyphs.
     #[serde(default)]
     pub fold_markers: FoldMarkers,
-    /// How keyboard focus is shown.
     #[serde(default)]
     pub focus_indicator: FocusIndicator,
-    /// Whether soft line breaks reflow or are kept.
     #[serde(default)]
     pub soft_break: SoftBreak,
-    /// Per-role style descriptors.
     pub roles: RoleStyles,
 }
 
 impl DocumentStyleSheet {
-    /// Block spacing for non-text blocks (image / rule) that currently use the
-    /// paragraph spacing. Equals the body role's `spacing_below`.
     pub fn block_spacing(&self) -> f32 {
         self.roles.body.spacing_below
     }
 
-    /// Font size for a heading at `level` (1..=6). Levels outside the range
-    /// clamp to h1 / h6.
     pub fn heading_size(&self, level: u8) -> f32 {
         let idx = level.clamp(1, 6) as usize - 1;
         self.roles.heading.sizes[idx]
     }
 
-    /// Line height (px) for a given font size, using the sheet's shared ratio.
     pub fn line_height(&self, font_size: f32) -> f32 {
         font_size * self.line_height_ratio
     }
 
-    /// Resolve a role into the concrete attributes the layout pass needs.
     pub fn resolve(&self, role: BlockRole) -> ResolvedBlockStyle {
         match role {
             BlockRole::Heading(level) => {
@@ -394,9 +261,6 @@ impl DocumentStyleSheet {
         }
     }
 
-    /// Resolve a [`ColorToken`] to premultiplied RGBA against the sheet's
-    /// palette. The layout pass reads this for inline link / code colors (the
-    /// per-role base color rides on the [`ResolvedBlockStyle`]).
     pub fn token_color(&self, token: ColorToken) -> [f32; 4] {
         match token {
             ColorToken::BodyText => self.colors.body_text,
@@ -410,9 +274,6 @@ impl DocumentStyleSheet {
 }
 
 impl Default for DocumentStyleSheet {
-    /// The built-in look: 14px body, system-ui / monospace families, the
-    /// near-black light palette. Reproduces the typography the document
-    /// renderers carried before the sheet existed.
     fn default() -> Self {
         Self {
             body_font_size: 14.0,

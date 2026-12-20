@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An explicit command-producing script lane, separate from pure note fences.
-//!
-//! `command(id, arguments)` collects a request from the host's offered set.
-//! Both are Lua strings, which are byte strings: `arguments` carries exact
-//! bytes, and the host supplies their schema. Anything else is refused.
-//! A complete successful evaluation returns data, never execution or
-//! permission. Receivers must recheck current declarations, arguments and
-//! authority before dispatch, and establish their own terminal
-//! [`hest::Outcome`]. It replaced `script-rhai`'s command lane (Lua plan,
-//! L6). The limits and the batch are hest's (`hest::batch`).
-
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
@@ -32,13 +15,10 @@ use crate::{
     value::to_value,
 };
 
-/// The name compiled chunks carry in error messages.
 const CHUNK_NAME: &str = "lua command";
 
-/// Arguments `command` takes: an id and its argument bytes.
 const COMMAND_ARITY: usize = 2;
 
-/// The error `command` raises into the script.
 #[derive(Debug)]
 struct CommandRefused(String);
 
@@ -50,19 +30,6 @@ impl fmt::Display for CommandRefused {
 
 impl std::error::Error for CommandRefused {}
 
-/// Collect requests from one fully successful script, in call order, with the
-/// default string limit ([`DEFAULT_MAX_STRING_BYTES`]).
-///
-/// `command("view:fit", "")` supplies the bytes of a Lua string, which may hold
-/// any byte. The script cannot choose an effect class or an unoffered id. No
-/// batch escapes a parse, runtime, fuel or collection error, including a
-/// collection error caught inside the script. Each call has a fresh Lua state
-/// and batch. Successful collection has no terminal outcome.
-///
-/// # Errors
-///
-/// A script that does not parse, fails, runs past its budget, or has any
-/// request refused (unoffered, disabled, over a limit, or ill-typed).
 pub fn collect_invocations(
     source: &str,
     offered: &CommandSet,
@@ -82,18 +49,6 @@ pub fn collect_invocations(
     )
 }
 
-/// [`collect_invocations`] with one global, `context`, built from the host's
-/// value. The script reads it as plain Lua tables.
-///
-/// The context is read-only by copy: each call converts `context` into a
-/// fresh table inside that call's own Lua state, so a script that assigns
-/// into it changes only its own copy, never the host's value. Everything else
-/// is as [`collect_invocations`].
-///
-/// # Errors
-///
-/// As [`collect_invocations`], and a `context` that has no Lua form (a unit
-/// in a list, or nesting past the depth limit).
 pub fn collect_invocations_with_context(
     source: &str,
     offered: &CommandSet,
@@ -156,7 +111,6 @@ fn collect_with(
                     .map_err(|e| Error::from(CommandRefused(e.to_string())))?;
                 ctx.globals().set(ctx, "context", value)?;
             }
-            // The source as written: a command script is statements.
             let closure = Closure::load(ctx, Some(CHUNK_NAME), source.as_bytes())?;
             Ok(ctx.stash(Executor::start(ctx, closure.into(), ())))
         })
@@ -167,15 +121,12 @@ fn collect_with(
     };
     drive(&mut lua, &executor, limits).map_err(|e| e.to_string())?;
     lua.try_enter(|ctx| {
-        // A main chunk that yields leaves the executor suspended, not
-        // finished; that is a script error, not a result.
         ctx.fetch(&executor)
             .take_result::<Value>(ctx)
             .map_err(didgeridoo::RuntimeError::new)??;
         Ok(())
     })
     .map_err(|e| e.to_string())?;
-    // The state, and with it the `command` function's hold on the batch, is gone.
     drop(lua);
     Rc::try_unwrap(batch)
         .map_err(|_| "command batch is still held".to_string())?
@@ -183,11 +134,6 @@ fn collect_with(
         .finish()
 }
 
-/// Opt-in block evaluator that renders invocation data as plain JSON.
-///
-/// Its distinct `lua-command` language tag requires separate registration and
-/// host allowlisting. Output is data, never automatically dispatched. Ordinary
-/// [`crate::LuaEvaluator`] note fences remain pure and have no `command` binding.
 pub struct LuaCommandEvaluator {
     offered: CommandSet,
     schema: String,
@@ -207,23 +153,19 @@ impl LuaCommandEvaluator {
         }
     }
 
-    /// The longest string, in bytes, a script may build.
     pub fn max_string_bytes(&self) -> usize {
         self.max_string_bytes
     }
 
-    /// Replace the string limit with the host's own.
     pub fn with_max_string_bytes(mut self, bytes: usize) -> Self {
         self.max_string_bytes = bytes;
         self
     }
 
-    /// The most memory, in bytes, a script's state may hold.
     pub fn max_heap_bytes(&self) -> usize {
         self.max_heap_bytes
     }
 
-    /// Replace the heap ceiling with the host's own.
     pub fn with_max_heap_bytes(mut self, bytes: usize) -> Self {
         self.max_heap_bytes = bytes;
         self
@@ -236,7 +178,6 @@ impl BlockEvaluator for LuaCommandEvaluator {
     }
 
     fn eval_block(&mut self, source: &str, max_ops: u64) -> Result<EvalOutput, String> {
-        // A zero budget lets the backend choose: the note lane's default.
         let budget = Budget::Steps(if max_ops == 0 {
             DEFAULT_MAX_OPS
         } else {

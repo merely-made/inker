@@ -1,104 +1,46 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djot syntax highlighting for the edit surface.
-//!
-//! Walks jotdown's byte-offset event stream and emits `(range, kind)` spans —
-//! the style channel the edit surface paints over the source text. This is the
-//! Phase-2 highlighter: zero new dependency beyond jotdown (which the meaning
-//! pipe already uses), browser-clean by construction. Inner-language injection of
-//! polyglot blocks (the `InjectionLexer` registry) layers on top and is handled
-//! separately; here a code / raw block is colored as one region.
-
 use std::ops::Range;
 
 use jotdown::{Container, Event, Parser};
 
 use crate::injection::InjectionRegistry;
 
-/// A highlight class: the vocabulary of the style channel the edit surface paints.
-/// Coarse on purpose — token classification, not a parse tree (jotdown owns the
-/// document structure). Inner-language injection of a [`SyntaxKind::CodeBlock`] or
-/// [`SyntaxKind::RawBlock`] body refines it later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SyntaxKind {
-    /// A heading line (`#` … `######`).
     Heading,
-    /// Emphasis (`_…_`).
     Emphasis,
-    /// Strong (`*…*`).
     Strong,
-    /// Strikethrough / delete (`{-…-}`).
     Strikethrough,
-    /// Highlight / mark (`{=…=}`).
     Mark,
-    /// Inline verbatim / code (`` `…` ``).
     Verbatim,
-    /// Inline or display math (`$…$`, `$$…$$`).
     Math,
-    /// A fenced code block (the whole region, fence included). The injection
-    /// registry colors its inner language on top.
     CodeBlock,
-    /// A raw block / inline (`` ```=html ``, `` `…`{=html} ``) handed verbatim to
-    /// another format. The injection registry colors its inner language on top.
     RawBlock,
-    /// A link (`[text](url)` / autolink) — the whole construct.
     Link,
-    /// An image (`![alt](url)`).
     Image,
-    /// A block quote (`> …`).
     Blockquote,
-    /// A fenced div (`::: class` … `:::`).
     Div,
 
-    // --- generic code-token classes, emitted by inner-language injection lexers
-    // (the `InjectionLexer` registry); the djot highlighter never emits these ---
-    /// A language keyword.
     Keyword,
-    /// A string or character literal.
     StringLit,
-    /// A numeric literal.
     Number,
-    /// A comment.
     Comment,
-    /// A function or method name.
     Function,
-    /// A type, class, or tag name.
     Type,
-    /// An operator or structural punctuation.
     Punctuation,
-    /// A bare identifier / variable (often left unstyled).
     Identifier,
 
-    // --- inline prose entities, emitted by the entity pass ([`crate::entity`])
-    // over any text (prose, the omnibar, comms), not by the djot highlighter ---
-    /// A URL (`https://…`).
     Url,
-    /// An `@mention`.
     Mention,
-    /// A `#tag`.
     Tag,
-    /// An email address.
     Email,
 }
 
-/// A source byte range tagged with its highlight class. Ranges are byte offsets
-/// into the source string and may nest (a [`SyntaxKind::Strong`] span inside a
-/// [`SyntaxKind::Emphasis`] span); the edit surface layers overlapping spans.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
-    /// Byte range in the source string.
     pub range: Range<usize>,
-    /// The highlight class to paint over `range`.
     pub kind: SyntaxKind,
 }
 
-/// The highlight class for a jotdown container, or `None` for containers the
-/// editor does not color directly (paragraphs, list structure, sections, table
-/// scaffolding, …). Start and End carry the same container, so this is symmetric.
 fn kind_of(container: &Container) -> Option<SyntaxKind> {
     Some(match container {
         Container::Heading { .. } => SyntaxKind::Heading,
@@ -119,17 +61,6 @@ fn kind_of(container: &Container) -> Option<SyntaxKind> {
     })
 }
 
-/// Highlight djot source text into `(range, kind)` spans.
-///
-/// Walks jotdown's `into_offset_iter()` byte-offset event stream. Each colored
-/// container emits one span covering its full source extent (the opening
-/// delimiter through the closing), built by pairing the `Start` event's range
-/// start with the matching `End` event's range end. jotdown guarantees
-/// well-nested events, so the open container being closed is always the stack
-/// top. Spans may nest; the edit surface layers them.
-///
-/// The source text is the single source of truth; this reads it and never mutates
-/// it. Re-run on edit (cheap at note size).
 pub fn highlight_djot(src: &str) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut stack: Vec<(SyntaxKind, usize)> = Vec::new();
@@ -156,7 +87,6 @@ pub fn highlight_djot(src: &str) -> Vec<Span> {
     spans
 }
 
-/// The inner byte range and language label of the code/raw block currently open.
 struct CodeCtx {
     lang: String,
     inner: Option<(usize, usize)>,
@@ -170,7 +100,6 @@ impl CodeCtx {
         }
     }
 
-    /// Grow the captured inner range to cover `r` (a `Str` event inside the block).
     fn extend(&mut self, r: Range<usize>) {
         self.inner = Some(match self.inner {
             Some((s, e)) => (s.min(r.start), e.max(r.end)),
@@ -179,15 +108,6 @@ impl CodeCtx {
     }
 }
 
-/// Like [`highlight_djot`], plus inner-language injection. A code or raw block
-/// whose language label has a lexer in `registry` gets its body colored in that
-/// language, the injected spans merged on top of the block's region span. A block
-/// with no language, or a label with no registered lexer, stays a single
-/// [`SyntaxKind::CodeBlock`] / [`SyntaxKind::RawBlock`] region (it renders plain).
-///
-/// Code blocks do not nest, so one in-flight [`CodeCtx`] suffices. The inner range
-/// is the union of the block's `Str` event ranges (the code body between the
-/// fences); the registry offsets the inner lexer's spans back into the document.
 pub fn highlight(src: &str, registry: &InjectionRegistry) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut stack: Vec<(SyntaxKind, usize)> = Vec::new();
@@ -245,7 +165,6 @@ pub fn highlight(src: &str, registry: &InjectionRegistry) -> Vec<Span> {
 mod tests {
     use super::*;
 
-    /// Find the first span of `kind` and return the source slice it covers.
     fn slice_of<'a>(src: &'a str, spans: &[Span], kind: SyntaxKind) -> Option<&'a str> {
         spans
             .iter()
@@ -253,9 +172,6 @@ mod tests {
             .map(|s| &src[s.range.clone()])
     }
 
-    /// Diagnostic dump of the spans for a few samples — run with
-    /// `cargo test -p knot-editor -- --nocapture dump_spans` to see jotdown's
-    /// actual byte ranges. Not an assertion; documents the mapping.
     #[test]
     fn dump_spans() {
         for src in [
@@ -311,7 +227,6 @@ mod tests {
 
     #[test]
     fn nested_spans_both_emit() {
-        // Strong nested inside emphasis: both spans present, emphasis enclosing.
         let src = "_a *b* c_";
         let spans = highlight_djot(src);
         let em = spans
@@ -337,9 +252,7 @@ mod tests {
         let reg = crate::pack::default_pack();
         let src = "```json\n{\"a\": 1}\n```";
         let spans = highlight(src, &reg);
-        // The whole-block region is still present.
         assert!(spans.iter().any(|s| s.kind == SyntaxKind::CodeBlock));
-        // The JSON body is colored: a string token "a" and a number 1.
         let string_slices: Vec<_> = spans
             .iter()
             .filter(|s| s.kind == SyntaxKind::StringLit)
@@ -359,7 +272,7 @@ mod tests {
 
     #[test]
     fn unregistered_code_language_stays_a_plain_region() {
-        let reg = InjectionRegistry::new(); // empty
+        let reg = InjectionRegistry::new();
         let src = "```rust\nfn x() {}\n```";
         let spans = highlight(src, &reg);
         assert!(spans.iter().any(|s| s.kind == SyntaxKind::CodeBlock));

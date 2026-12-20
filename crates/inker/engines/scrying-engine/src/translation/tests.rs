@@ -79,8 +79,6 @@ fn capabilities_reject_commands_without_adapter_forwarding() {
         assert!(matches!(status, CapabilityStatus::Unsupported { reason } if !reason.is_empty()));
     }
 
-    // Exercise the public adapter, not just the projection: backend
-    // support cannot bypass the unimplemented Inker command boundary.
     assert!(matches!(
         producer.document_find(
             &DocumentFindQuery::new("needle"),
@@ -356,7 +354,6 @@ fn capabilities_keep_hosted_document_limits_explicit() {
             scrying::native_frame::UnsupportedReason::PlatformNotImplemented,
         )
     };
-    // Non-exhaustive since scrying 0.8: start from a probe.
     let mut scry = ScryingCapabilities::probe(None);
     scry.backend = ScryingBackend::Unknown;
     scry.preferred_mode = ScryingSurfaceMode::NativeChildOverlay;
@@ -421,7 +418,6 @@ fn nav_completed_failure_maps_to_failed() {
 
 #[test]
 fn nav_download_event_drops() {
-    // Events that have no inker equivalent return None.
     let out = map_navigation_event(ScryingNavEvent::ContentProcessTerminated);
     assert!(out.is_none());
 }

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Only requests for which we hold a live WebView2 deferral become actionable.
-//! The supplier's synchronous notifications remain observations.
-
 use super::{PlatformWebSurfaceProducer, SurfaceError, WebSurfaceEvent, failure};
 use inker::{
     HttpAuthenticationAnswer, HttpAuthenticationChallenge, HttpProtectionSpace, PermissionAnswer,
@@ -28,8 +22,6 @@ type Queue = Rc<RefCell<Pending>>;
 type Observer = Weak<RefCell<Pending>>;
 type AuthReply = Box<dyn FnOnce(&HttpAuthenticationAnswer) -> ComResult<()>>;
 
-// Host decisions can outlive a view, including replacement by CEF on the
-// same node. Keep these process-unique and outside Welding's u32 id space.
 fn next_request_id() -> Option<UserAgentRequestId> {
     static NEXT: AtomicU64 = AtomicU64::new(u32::MAX as u64 + 1);
     NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
@@ -91,17 +83,12 @@ impl Pending {
     }
 }
 
-// A denied/cancelled answer is installed *before* obtaining the deferral.
-// Retiring a view, losing its observer, or failing midway through an answer
-// completes the operation once, with that safe answer still in place.
 struct Completion(Option<Box<dyn FnOnce() -> ComResult<()>>>);
 
 impl Completion {
     fn new(deferral: ICoreWebView2Deferral, args: impl Interface + 'static) -> Self {
         Self(Some(Box::new(move || {
-            // Keep arguments alive even when an unanswered callback is dropped.
             let _args = args;
-            // SAFETY: the owned deferral and its callbacks stay on the WebView thread.
             unsafe { deferral.Complete() }
         })))
     }
@@ -121,14 +108,11 @@ impl Drop for Completion {
 }
 
 fn withdraw(queue: &Queue) {
-    // Complete without a RefCell borrow: Complete may cause more COM callbacks.
     let stale = std::mem::take(&mut queue.borrow_mut().entries);
     drop(stale);
 }
 
 fn navigation(web: &ICoreWebView2, observer: Observer) -> ComResult<i64> {
-    // Retire the *previous* requests as navigation starts, not when the host
-    // later polls Scry's Starting event. The new page can prompt before then.
     let handler = NavigationStartingEventHandler::create(Box::new(move |_, _| {
         if let Some(queue) = observer.upgrade() {
             withdraw(&queue);
@@ -136,7 +120,6 @@ fn navigation(web: &ICoreWebView2, observer: Observer) -> ComResult<i64> {
         Ok(())
     }));
     let mut token = 0;
-    // SAFETY: WebView2 retains the handler, token is live and unregistered on drop.
     unsafe { web.add_NavigationStarting(&handler, &mut token)? };
     Ok(token)
 }
@@ -151,16 +134,12 @@ fn permission(web: &ICoreWebView2, observer: Observer) -> ComResult<i64> {
         let mut handled = BOOL::default();
         let mut uri = PWSTR::null();
         let mut kind = COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION;
-        // SAFETY: COM passes owned event arguments on this thread. All out
-        // variables live through their calls and Uri is freed via CoTaskMem.
         let (id, done, origin, descriptor) = unsafe {
             args.State(&mut state)?;
             if state != COREWEBVIEW2_PERMISSION_STATE_DEFAULT {
                 return Ok(());
             }
             let Ok(options) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() else {
-                // Keep provider ownership rather than silently storing a host
-                // decision in a profile that cannot opt out of persistence.
                 queue.borrow_mut().persist_only = true;
                 return Ok(());
             };
@@ -185,10 +164,8 @@ fn permission(web: &ICoreWebView2, observer: Observer) -> ComResult<i64> {
         };
         let reply = Reply::Permission(Box::new(move |answer| {
             let result = if answer == PermissionAnswer::Grant {
-                // SAFETY: the event and its deferral are still live on the owner thread.
                 unsafe { args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW) }
             } else {
-                // Deny or dismiss this request only. Host policy owns retention.
                 Ok(())
             };
             done.finish(result)
@@ -203,7 +180,6 @@ fn permission(web: &ICoreWebView2, observer: Observer) -> ComResult<i64> {
         Ok(())
     }));
     let mut token = 0;
-    // SAFETY: WebView2 retains the handler until unregistration.
     unsafe { web.add_PermissionRequested(&handler, &mut token)? };
     Ok(token)
 }
@@ -215,8 +191,6 @@ fn authentication(web: &ICoreWebView2_10, observer: Observer) -> ComResult<i64> 
             return Ok(());
         };
         let mut cancelled = BOOL::default();
-        // SAFETY: owned callback arguments and initialized local outputs;
-        // each WebView2-allocated string is freed once.
         let (id, done, protection_space) = unsafe {
             args.Cancel(&mut cancelled)?;
             if cancelled.as_bool() {
@@ -259,7 +233,6 @@ fn authentication(web: &ICoreWebView2_10, observer: Observer) -> ComResult<i64> 
         Ok(())
     }));
     let mut token = 0;
-    // SAFETY: WebView2 retains the handler until unregistration.
     unsafe { web.add_BasicAuthenticationRequested(&handler, &mut token)? };
     Ok(token)
 }
@@ -274,8 +247,6 @@ fn credentials_response(
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let username = wide(&credentials.username);
     let password = wide(&credentials.password);
-    // SAFETY: both NUL-terminated buffers live throughout the setters; the
-    // deferral remains live. Cancel is cleared only after *both* setters succeed.
     unsafe {
         let response = args.Response()?;
         response.SetUserName(PCWSTR(username.as_ptr()))?;
@@ -284,8 +255,6 @@ fn credentials_response(
     }
 }
 
-/// Per-WebView prompt registrations and one-use answers. Keep this object on
-/// the owner thread and drop it before releasing the producer.
 pub struct WebViewPrompts {
     queue: Queue,
     web: ICoreWebView2,
@@ -325,19 +294,14 @@ impl WebViewPrompts {
         self.authentication.is_some()
     }
 
-    /// Poll after the producer's native events. A navigation callback already
-    /// retired requests belonging to any previous document.
     pub fn poll(&mut self) -> Option<WebSurfaceEvent> {
         self.queue.borrow_mut().poll()
     }
 
-    /// Retire all pending requests on loss of the producer.
     pub fn withdraw(&mut self) {
         withdraw(&self.queue);
     }
 
-    /// # Errors
-    /// Unknown, unobserved, mismatched or retired request; native failure.
     pub fn answer_permission(
         &mut self,
         id: UserAgentRequestId,
@@ -358,8 +322,6 @@ impl WebViewPrompts {
         apply(answer).map_err(failure)
     }
 
-    /// # Errors
-    /// Unknown, unobserved, mismatched or retired request; native failure.
     pub fn answer_http_authentication(
         &mut self,
         id: UserAgentRequestId,
@@ -383,8 +345,6 @@ impl WebViewPrompts {
 
 impl Drop for WebViewPrompts {
     fn drop(&mut self) {
-        // SAFETY: all registrations were made on these retained interfaces;
-        // callbacks hold only Weak references and cannot keep the view alive.
         unsafe {
             if let Some(token) = self.navigation.take() {
                 let _ = self.web.remove_NavigationStarting(token);

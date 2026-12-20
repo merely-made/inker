@@ -1,32 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Guppy engine — body-shape parser for Guppy (`guppy://`), the UDP-based
-//! smolweb protocol (<https://guppy.mozz.us>).
-//!
-//! Guppy responses arrive as a sequence of UDP packets that the host
-//! transport reassembles. The reassembled body is gemtext-shaped, so the
-//! engine just delegates body parsing to [`crate::GemtextEngine`].
-//!
-//! Reassembly itself (UDP packet sequencing, retries, completion detection)
-//! is *upstream* of this engine — it lives wherever the network socket
-//! lives, not in the portable parser. The engine therefore makes no
-//! assumptions about delivery and adds no diagnostic about envelope
-//! integrity beyond the trust state defaulting to `Unknown`.
-
 use inker::{
     DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError, EngineInput,
 };
 
 use crate::GemtextEngine;
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.guppy";
 
-/// Guppy body engine — wraps gemtext with guppy provenance tagging.
 pub struct GuppyEngine {
     gemtext: GemtextEngine,
 }

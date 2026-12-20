@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use async_trait::async_trait;
 use inker::SessionEngine;
@@ -230,7 +225,6 @@ fn selected_export_roundtrips_exact_body_and_source_without_private_backing() {
 
 #[test]
 fn export_without_a_custody_adapter_refuses_a_sealed_clip() {
-    // Marker wiring only. Cryptographic qualification belongs to the sealer.
     struct SealedFixture;
     impl eidetic::PayloadSealer for SealedFixture {
         fn seal(

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::AtomicUsize;
@@ -166,7 +160,7 @@ fn generic_content_is_gathered_with_depth_and_cycle_limits() {
         policy(),
     );
     assert_eq!(summary.fetched, 3);
-    assert_eq!(summary.requests, 4); // robots + three pages
+    assert_eq!(summary.requests, 4);
     assert_eq!(
         content,
         ["https://s.test/", "https://s.test/a", "https://s.test/b"]

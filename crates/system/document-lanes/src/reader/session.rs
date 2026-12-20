@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl ReaderDocumentSession {
@@ -30,32 +26,20 @@ impl ReaderDocumentSession {
         }
     }
 
-    /// Create an independently scrollable and laid-out presentation of this
-    /// document. The source packet is shared; all viewport-dependent state is
-    /// fresh for the new appearance.
     pub fn new_appearance(&self, viewport: (u32, u32)) -> Self {
         let mut appearance = Self::from_source(self.source.clone(), viewport);
         appearance.doc = self.doc.new_appearance();
         appearance
     }
 
-    /// Identity receipt for hosts which need to prove two appearances share
-    /// document content without reaching into private parser state.
     pub fn source_document(&self) -> Arc<EngineDocument> {
         self.source.document.clone()
     }
 
-    /// The last viewport supplied by the host frame.
-    ///
-    /// This is an observation only: it neither lays out the document nor
-    /// changes this appearance's retained presentation.
     pub fn viewport(&self) -> (u32, u32) {
         self.viewport
     }
 
-    /// Current vertical viewport offset for this appearance, in document
-    /// pixels. Each appearance owns this value even when its source document
-    /// packet is shared with another appearance.
     pub fn scroll_y(&self) -> f32 {
         self.doc.scroll_y()
     }
@@ -87,7 +71,6 @@ impl ReaderDocumentSession {
     pub fn set_fonts(&mut self, fonts: Vec<Vec<u8>>) {
         self.doc.set_fonts(fonts);
     }
-    /// Host-held generic faces used by this Reader appearance, including code.
     pub fn set_generic_fonts(
         &mut self,
         fonts: Vec<(String, Vec<u8>)>,
@@ -112,9 +95,6 @@ impl ReaderDocumentSession {
         &self.lineage
     }
 
-    /// Return the current renderer-neutral Reader semantic snapshot without
-    /// forcing layout. It is absent before Reader has completed its first
-    /// frame, then reflects the retained layout and current scroll position.
     pub fn accessibility_snapshot(&self) -> Option<ReaderAccessibilitySnapshot> {
         let links = self.doc.retained_accessible_links()?;
         Some(ReaderAccessibilitySnapshot {
@@ -139,9 +119,6 @@ impl ReaderDocumentSession {
         if let Some(id) = nodes.ids.get(&identity) {
             return *id;
         }
-        // Reserve 1 for the document root. Never recycle a local identity:
-        // a queued virtual Focus may then only become stale, never point at a
-        // later visible link after reflow.
         let next = nodes.next.max(2);
         nodes.next = next
             .checked_add(1)
@@ -158,10 +135,6 @@ impl ReaderDocumentSession {
             .expect("Reader accessibility revision exhausted");
     }
 
-    /// Project the completed document-canvas presentation into Inker's
-    /// renderer-neutral semantic contract. Reader currently exposes visible
-    /// links only; Focus is intentionally virtual and activation remains
-    /// unavailable until a host-held destination-body handoff exists.
     pub(super) fn document_accessibility_projection(&self) -> Option<DocumentA11yProjection> {
         let snapshot = self.accessibility_snapshot()?;
         let root = DocumentA11yNodeId::new(1);
@@ -225,9 +198,6 @@ impl ReaderDocumentSession {
         ))
     }
 
-    /// Re-resolve a current visible point for a Reader semantic link token.
-    /// The query reads retained geometry only, validates against current scroll,
-    /// and returns no point after that link has left the content hole.
     pub fn accessibility_pointer_target(
         &self,
         identity: document_canvas::SemanticInteractionId,

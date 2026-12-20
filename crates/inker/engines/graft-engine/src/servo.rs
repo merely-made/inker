@@ -1,21 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The concrete Servo producer: wgpu-graft's `grafting-servo` library adapted
-//! onto [`GraftSurface`] / [`GraftProducerFactory`], the way `scrying-engine`
-//! adapts `scrying`. Hosts write no Servo code: they build a
-//! [`ServoGraftFactory`] from a [`ServoProducerConfig`] and register
-//! [`GraftEngine`](crate::GraftEngine) over it.
-//!
-//! Requires the host to enable `grafting-servo/servo` on its own dependency
-//! row (see this crate's `servo` feature).
-
 use std::{path::PathBuf, sync::Arc};
 
-// The package is `grafting-servo`; its library keeps the historical name.
 use grafting_servo::{
     ServoCursor, ServoEvent, ServoFactory, ServoFramePayload, ServoKeyEvent, ServoModifiers,
     ServoMouseButton, ServoMouseEvent, ServoMouseKind, ServoProducerError, ServoSurface,
@@ -36,23 +20,16 @@ use crate::{GraftFrame, GraftProducerFactory, GraftSurface};
 mod hosted;
 pub use hosted::ServoRecoveryHandle;
 
-// The host names configuration and lifecycle through this crate, and reaches
-// Servo only through the library's re-export: its revision stays in wgpu-graft.
 pub use grafting_servo::{
     A11yFocusPolicy, ServoProducerConfig, active_views, grafting, parse_gpu_sync, pump, servo,
     shutdown,
 };
 
-/// Payload kind of [`GraftImportedFrame`] (macOS and Windows).
 #[cfg(not(target_os = "linux"))]
 pub const FRAME_KIND: &str = "graft.servo.imported-frame";
-/// Payload kind of [`GraftDmaBufFrame`] (Linux).
 #[cfg(target_os = "linux")]
 pub const FRAME_KIND: &str = "graft.servo.native-dmabuf-frame";
 
-/// Owned custody of a texture imported and normalized on the host device by
-/// the pre-present hook. The host downcasts [`OwnedSurfaceFrame::into_any`] to
-/// this and validates it against its own device and queue.
 #[derive(Debug)]
 pub struct GraftImportedFrame {
     pub imported: grafting::ImportedTexture,
@@ -71,7 +48,6 @@ impl OwnedSurfaceFrame for GraftImportedFrame {
     }
 }
 
-/// Owned custody of a completed DMA-BUF snapshot (Linux).
 #[cfg(target_os = "linux")]
 #[derive(Debug)]
 pub struct GraftDmaBufFrame {
@@ -139,8 +115,6 @@ fn map_event(event: ServoEvent) -> WebSurfaceEvent {
         ServoEvent::NavigationFailed { url, reason } => {
             WebSurfaceEvent::Navigation(NavigationEvent::Failed { url, reason })
         },
-        // inker has no stopped-load observation; report the interrupted load
-        // as a failure so hosts do not wait on a Finished that will not come.
         ServoEvent::NavigationStopped { url } => {
             WebSurfaceEvent::Navigation(NavigationEvent::Failed {
                 url,
@@ -150,28 +124,17 @@ fn map_event(event: ServoEvent) -> WebSurfaceEvent {
     }
 }
 
-/// Convert the library's serialized AccessKit update into the surface
-/// contract's AccessKit version, unchanged.
-///
-/// # Errors
-/// The value is not a valid update.
 pub fn surface_update_from_value(
     value: serde_json::Value,
 ) -> Result<SurfaceAccessibilityUpdate, serde_json::Error> {
     serde_json::from_value(value)
 }
 
-/// Builds Servo-backed [`GraftSurface`]s on the library's process root.
 pub struct ServoGraftFactory {
     inner: ServoFactory,
 }
 
 impl ServoGraftFactory {
-    /// Construct exactly once per process on the UI thread; `wake` is called
-    /// from any thread when Servo has work for the next pump.
-    ///
-    /// # Errors
-    /// See [`ServoFactory::new`].
     pub fn new(
         config: ServoProducerConfig,
         device: wgpu::Device,
@@ -198,7 +161,6 @@ impl ServoGraftFactory {
         self.inner.a11y_focus_policy().name()
     }
 
-    /// The host device this factory imports onto; frames are paired to it.
     #[must_use]
     pub fn device(&self) -> &wgpu::Device {
         self.inner.device()
@@ -212,8 +174,6 @@ impl ServoGraftFactory {
 
 impl GraftProducerFactory for ServoGraftFactory {
     fn build(&self, request: &SurfaceSpawnRequest) -> Result<Box<dyn GraftSurface>, SurfaceError> {
-        // The shell resolves Servo requests to the explicitly selected process
-        // profile. Refuse accidentally forwarding a per-node binding.
         if PathBuf::from(&request.profile.user_data_dir) != self.inner.profile_dir() {
             return Err(SurfaceError::SpawnFailed(
                 "Servo view requested a different process profile".into(),
@@ -236,7 +196,6 @@ impl GraftProducerFactory for ServoGraftFactory {
     }
 }
 
-/// [`GraftSurface`] over one library [`ServoSurface`].
 pub struct ServoGraftSurface {
     inner: ServoSurface,
 }
@@ -257,8 +216,6 @@ impl GraftSurface for ServoGraftSurface {
         match surface_update_from_value(value) {
             Ok(update) => Some(update),
             Err(error) => {
-                // A dropped delta would leave the host applying later deltas
-                // to the wrong tree. Retire the forest; resync re-admits it.
                 tracing::error!(target: "graft_engine::servo::a11y",
                     %error, "Servo accessibility update did not convert");
                 let _ = self.inner.set_accessibility_active(false);
@@ -278,9 +235,6 @@ impl GraftSurface for ServoGraftSurface {
         &mut self,
         _request: SurfaceAccessibilityActionRequest,
     ) -> Result<(), SurfaceError> {
-        // AAC's DOM bridge implements Click, but its node producer advertises
-        // no actions. Forwarding Click without that mask would invent support;
-        // Focus, value/edit, selection and scrolling lack DOM handlers too.
         Err(unsupported("unadvertised accessibility actions"))
     }
 
@@ -416,9 +370,6 @@ impl GraftSurface for ServoGraftSurface {
             PointerPhase::Down => MouseEventKind::Pressed,
             PointerPhase::Move => MouseEventKind::Moved,
             PointerPhase::Up => MouseEventKind::Released,
-            // Upstream AAC exposes leave/out, but those events do not clear
-            // pressed mouse buttons or dispatch pointercancel. A synthetic
-            // release could activate a control, so report the actual limit.
             PointerPhase::Cancel => return Err(unsupported("mouse cancellation")),
         };
         self.notify_mouse(MouseEvent {
@@ -528,8 +479,6 @@ mod tests {
     use super::*;
     use accesskit::{Action, Node, NodeId, Rect, Role, TreeId, TreeInfo, Uuid};
 
-    /// The library hands accessibility over as the AccessKit serde form; the
-    /// surface contract's AccessKit version must read it unchanged.
     #[test]
     fn serialized_servo_updates_convert_to_the_surface_contract_unchanged() {
         let mut root = Node::new(Role::RootWebArea);

@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl SmolwebDocument {
@@ -10,7 +6,6 @@ impl SmolwebDocument {
         self.layout.as_ref().map(|layout| &layout.packet)
     }
 
-    /// Unresolved inline-image URLs for the host fetch actor.
     pub fn subresources(&self) -> Vec<String> {
         image_urls(&self.document.blocks)
             .into_iter()
@@ -18,8 +13,6 @@ impl SmolwebDocument {
             .collect()
     }
 
-    /// Decode and retain one host-fetched inline image within this document's
-    /// configured resource limits.
     pub fn provide_subresource(&mut self, url: &str, bytes: &[u8]) -> bool {
         if self.images.contains_key(url)
             || !self.subresources().iter().any(|pending| pending == url)
@@ -40,9 +33,6 @@ impl SmolwebDocument {
             return;
         }
         self.retain_reading_anchor();
-        // A new viewport produces new geometry. Do not let a sizing, click,
-        // or content-height query publish that geometry under the preceding
-        // frame; `frame` marks it present only after painting completes.
         self.presented = false;
         self.layout_generation = self.layout_generation.wrapping_add(1);
         self.layout = Some(
@@ -95,12 +85,10 @@ impl SmolwebDocument {
         (layout.packet.content_bounds.size.height - self.size.1 as f32).max(0.0)
     }
 
-    /// Last paint refusal in this retained session, if any.
     pub fn last_render_error(&self) -> Option<&str> {
         self.last_render_error.as_deref()
     }
 
-    /// Paint the visible document band at the retained scroll offset.
     pub fn try_frame(&mut self, width: u32, height: u32) -> Result<Scene, String> {
         self.ensure_layout(width, height);
         let layout = self.layout.as_ref().expect("layout built above");
@@ -140,15 +128,11 @@ impl SmolwebDocument {
         Ok(scene)
     }
 
-    /// Compatibility frame for `DocumentSession<Scene>` callers. A refused
-    /// paint is exposed through `last_render_error` and never presented as
-    /// partially translated content.
     pub fn frame(&mut self, width: u32, height: u32) -> Scene {
         self.try_frame(width, height)
             .unwrap_or_else(|_| Scene::new(width, height))
     }
 
-    /// Full laid-out content height, floored to the viewport height.
     pub fn content_height(&mut self, width: u32, height: u32) -> u32 {
         self.ensure_layout(width, height);
         self.layout

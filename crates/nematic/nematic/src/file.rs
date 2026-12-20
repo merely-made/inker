@@ -1,32 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! File viewer engine.
-//!
-//! Routes file content to the right format engine by file extension.
-//! Hosts that load a file body without knowing its MIME type can hand the
-//! whole input to this engine and it picks markdown / gemtext / gopher /
-//! feed / text based on the extension in the address.
-//!
-//! When the host *does* know the content type, the host should set
-//! [`EngineInput::content_type`] and let [`inker::EngineRoutePolicy`]'s
-//! content-type rules win — they take precedence over the scheme-level
-//! `file://` → `nematic.file` route, so explicit MIME beats extension sniff.
-
 use inker::{DocumentProvenance, Engine, EngineDocument, EngineError, EngineInput};
 
 use crate::{
     DjotEngine, FeedEngine, GemtextEngine, GopherEngine, MarkdownEngine, MicronEngine, TextEngine,
 };
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.file";
 
-/// File viewer engine. Owns one instance of each delegate engine and
-/// dispatches by extension.
 pub struct FileEngine {
     markdown: MarkdownEngine,
     gemtext: GemtextEngine,
@@ -81,11 +60,6 @@ impl Engine for FileEngine {
             ));
         }
         let mut doc = self.pick(&input.address).render(input)?;
-        // The inner engine sets provenance to its own ID (markdown, gemtext,
-        // etc.). Tag the file engine as the *outer* source so consumers can
-        // tell content arrived through the file viewer rather than directly
-        // from a network engine. Inner engine ID is preserved in the
-        // `source_label` so the dispatch path stays visible.
         let inner_kind = doc.provenance.source_kind.clone();
         doc.provenance = DocumentProvenance {
             source_kind: Some(self.engine_id().to_string()),
@@ -97,11 +71,7 @@ impl Engine for FileEngine {
     }
 }
 
-/// Extract the lowercase extension (without the leading dot) from a URI or
-/// path. Returns `None` if there is no extension component.
 fn extension(address: &str) -> Option<String> {
-    // Strip the scheme so `file://` doesn't trip on the colon, then drop
-    // any query / fragment / trailing slash.
     let without_scheme = address.split_once("://").map(|(_, p)| p).unwrap_or(address);
     let path = without_scheme
         .split(['?', '#'])
@@ -112,7 +82,6 @@ fn extension(address: &str) -> Option<String> {
     let last_segment = path.rsplit('/').next()?;
     let dot_idx = last_segment.rfind('.')?;
     if dot_idx == 0 {
-        // Hidden files like ".gitignore" have no useful extension.
         return None;
     }
     let ext = &last_segment[dot_idx + 1..];
@@ -229,7 +198,6 @@ mod tests {
 
     #[test]
     fn hidden_files_have_no_extension() {
-        // `.gitignore` should not be mistaken for a `.gitignore` extension.
         assert_eq!(extension("file:///proj/.gitignore"), None);
     }
 
@@ -256,8 +224,6 @@ mod tests {
             )
             .expect("dispatch");
         assert_eq!(doc.title.as_deref(), Some("Readme"));
-        // Ensure the *internal* dispatch produced a Heading, proving the
-        // markdown engine ran (not the text fallback).
         assert!(matches!(
             doc.blocks.first(),
             Some(Block::Heading { level: 1, .. })

@@ -1,25 +1,12 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- */
-
-//! Portable lifetime and asynchronous-result correlation for retained reading
-//! accesses. This module owns identity decisions; hosts still perform all
-//! rendering, storage, browser, and media effects.
-
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// The product owner of a set of retained reading accesses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingOwner {
     pub session: String,
     pub persona: String,
 }
 
-/// Lightweight facts projected by the host from its current graph/workbench.
-/// `membership` must change when an access is removed and recreated, including
-/// recreation under the same member UUID. `source` is the current address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessProjection<L> {
     pub access: Uuid,
@@ -28,7 +15,6 @@ pub struct AccessProjection<L> {
     pub visible: bool,
 }
 
-/// Host-independent differences produced by reconciling one owner snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccessChange {
     OwnerChanged,
@@ -38,7 +24,6 @@ pub enum AccessChange {
     VisibilityChanged { access: Uuid, visible: bool },
 }
 
-/// The finite asynchronous operations whose results affect a reading access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum OperationKind {
     ClipRead,
@@ -46,7 +31,6 @@ pub enum OperationKind {
     MediaPlayback,
 }
 
-/// Opaque correlation token for one asynchronous operation on one access.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationTicket {
     owner_epoch: u64,
@@ -65,10 +49,6 @@ struct AccessState<L> {
     operations: BTreeMap<OperationKind, u64>,
 }
 
-/// Runtime access identity and operation correlation for a retained reader.
-///
-/// This deliberately owns no document bytes, graph/session authority, clip
-/// access, or host resources. It can be used by native and browser hosts alike.
 pub struct ReadingLifecycle<L> {
     owner: Option<ReadingOwner>,
     owner_epoch: u64,
@@ -86,9 +66,6 @@ impl<L> Default for ReadingLifecycle<L> {
 }
 
 impl<L: Clone + PartialEq> ReadingLifecycle<L> {
-    /// Reconcile an owner and current retained/visible access projection.
-    /// Repeating an unchanged projection is idempotent. Membership or source
-    /// changes retire the old operation identity and issue a new access epoch.
     pub fn reconcile(
         &mut self,
         owner: ReadingOwner,
@@ -163,9 +140,6 @@ impl<L: Clone + PartialEq> ReadingLifecycle<L> {
         changes
     }
 
-    /// Invalidate an access whose held content changed while graph membership
-    /// and address remained stable. Call only after the host accepts a new
-    /// held source and is about to rebind its content session.
     pub fn rebind(&mut self, access: Uuid) -> bool {
         let Some(state) = self.accesses.get_mut(&access) else {
             return false;
@@ -175,7 +149,6 @@ impl<L: Clone + PartialEq> ReadingLifecycle<L> {
         true
     }
 
-    /// Start or supersede one named operation for the current access.
     pub fn begin_operation(
         &mut self,
         access: Uuid,
@@ -193,8 +166,6 @@ impl<L: Clone + PartialEq> ReadingLifecycle<L> {
         })
     }
 
-    /// Whether a completion still belongs to the current owner, access source,
-    /// and latest operation of its kind.
     pub fn accepts(&self, ticket: &OperationTicket) -> bool {
         self.accesses.get(&ticket.access).is_some_and(|state| {
             self.owner_epoch == ticket.owner_epoch
@@ -203,9 +174,6 @@ impl<L: Clone + PartialEq> ReadingLifecycle<L> {
         })
     }
 
-    /// Consume a current completion so it cannot apply twice. Use `accepts`
-    /// for a precheck when more domain-specific scope checks must follow, then
-    /// call this immediately before committing the result's host effect.
     pub fn complete(&mut self, ticket: &OperationTicket) -> bool {
         if !self.accepts(ticket) {
             return false;

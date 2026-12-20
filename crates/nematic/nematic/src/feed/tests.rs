@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn render(body: &str) -> EngineDocument {
@@ -83,7 +77,6 @@ fn json_feed_extracts_title_lang_and_entries() {
     assert_eq!(doc.title.as_deref(), Some("JSON Example"));
     assert_eq!(doc.lang.as_deref(), Some("en-US"));
 
-    // Each entry carries a body, so each also links its own document.
     let urls = doc.outgoing_links();
     assert_eq!(
         urls,
@@ -178,8 +171,6 @@ fn json_feed_content_text_is_kept_verbatim() {
 
 #[test]
 fn json_feed_detected_via_content_type_over_body_sniff() {
-    // Declared JSON content type routes to the JSON path even though the
-    // body sniff alone would also catch the leading `{`.
     let doc = FeedEngine::new()
         .render(
             &EngineInput::new("https://example.test/feed.json", JSON_FEED_SAMPLE)
@@ -207,8 +198,6 @@ fn rss_feed_extracts_title_and_entries() {
     assert_eq!(doc.lang.as_deref(), Some("en-US"));
 
     let urls = doc.outgoing_links();
-    // Feed-header source link (from RSS channel <link>) plus each entry's
-    // article URL. Entries don't carry a separate source URL in v1.
     assert_eq!(
         urls,
         vec![
@@ -306,8 +295,6 @@ fn atom_content_html_is_stripped_into_entry_summary() {
 
 #[test]
 fn empty_feed_emits_only_a_header_block() {
-    // A channel with just a title produces a FeedHeader (so the title is
-    // visible as document chrome) but no entries.
     let doc = render(
         r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>"#,
     );

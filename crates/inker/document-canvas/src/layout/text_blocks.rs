@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl<'a> DocumentLayouter<'a> {
-    /// A menu as one fixed-width text block (see [`menu_spans`]). It never
-    /// wraps, so every row keeps its columns; a wide row overflows for the
-    /// host to scroll, as preformatted text does.
     pub(super) fn render_menu(
         &mut self,
         source_index: usize,
@@ -59,8 +50,6 @@ impl<'a> DocumentLayouter<'a> {
             resolved.spacing_above,
             resolved.spacing_below,
         );
-        // The whole heading row toggles; inserted first so a link inside the
-        // heading still wins the hit test.
         let row = Rect::from_xywh(
             self.content_left(indent_level),
             rendered.bounds.origin.y,
@@ -130,8 +119,6 @@ impl<'a> DocumentLayouter<'a> {
             self.cursor_y + spacing_above,
         );
         let available = self.available_width(indent_level);
-        // Inline link + code colors are sheet-global (any block can contain
-        // them); the block's base color rides on `base`.
         let link_color = self.style.token_color(ColorToken::LinkText);
         let code_color = self.style.token_color(ColorToken::CodeText);
         let link_identity_base = self.reserve_link_identities(flattened.links.len());
@@ -201,10 +188,6 @@ impl<'a> DocumentLayouter<'a> {
         let group_top = self.cursor_y;
         let mut child_blocks: Vec<RenderedBlock> = Vec::new();
         for (i, child) in children.iter().enumerate() {
-            // Children carry their own source indices in the parent's
-            // coordinate; we project the parent's index into a synthetic
-            // sub-index space (parent_index * 1000 + child_index). Crude
-            // but stable enough for v1 hit-back-to-source mapping.
             let synthetic = source_index.saturating_mul(1000) + i;
             if let Some(rendered) = self.render_block(child, synthetic, indent_level) {
                 self.cursor_y = rendered.bounds.max_y();

@@ -1,25 +1,14 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl SmolwebDocument {
-    /// The portable document retained by this session.
-    /// The retained appearance's style. Source, fold/focus state and viewport
-    /// are separate from this presentation policy.
     pub fn style_sheet(&self) -> &DocumentStyleSheet {
         &self.style
     }
 
-    /// The host mode this appearance's theme colors were derived under.
     pub fn color_mode(&self) -> ModeProfile {
         self.color_mode
     }
 
-    /// Re-derive a themed appearance's colors under the host's light, dark or
-    /// high-contrast mode. Fonts and reading preferences stay as they are; an
-    /// appearance built from an explicit style sheet keeps its colors.
     pub fn set_color_mode(&mut self, mode: ModeProfile) -> bool {
         if self.color_mode == mode {
             return false;
@@ -32,8 +21,6 @@ impl SmolwebDocument {
         self.theme.as_ref()
     }
 
-    /// Switch a themed appearance in place. Retain the new policy even if its
-    /// colours coincide with the old ones until the next mode change.
     pub fn set_theme(&mut self, theme: SmolwebTheme) -> bool {
         if self.theme.is_none() || self.theme.as_ref() == Some(&theme) {
             return false;
@@ -57,8 +44,6 @@ impl SmolwebDocument {
         true
     }
 
-    /// Replace only style and invalidate measured geometry. Document identity,
-    /// images, folds, focus and scroll remain owned by this retained session.
     pub fn set_style_sheet(&mut self, style: DocumentStyleSheet) -> bool {
         if self.style == style {
             return false;
@@ -72,7 +57,6 @@ impl SmolwebDocument {
         self.document.clone()
     }
 
-    /// Fresh viewport/search/reading state over the same source and held fonts.
     pub fn new_appearance(&self) -> Self {
         let mut appearance = Self::from_shared_document(
             self.document.clone(),
@@ -100,7 +84,6 @@ impl SmolwebDocument {
         )
     }
 
-    /// Applied once after layout. A stale quote never jumps to unrelated text.
     pub fn restore_reading_anchor(&mut self, anchor: crate::ReadingAnchor) {
         self.pending_reading = Some(anchor);
         self.invalidate_layout();
@@ -161,9 +144,6 @@ impl SmolwebDocument {
         &self.document
     }
 
-    /// Select whether this retained appearance honors source-specified inline
-    /// colors and underlines. This changes only presentation, so the shared
-    /// source document and its semantics remain untouched.
     pub fn set_source_presentation(&mut self, presentation: SourcePresentation) {
         if self.style.source_presentation == presentation {
             return;
@@ -177,12 +157,6 @@ impl SmolwebDocument {
         self.style.source_presentation
     }
 
-    /// Replace an in-flight document body without replacing its live session.
-    ///
-    /// Host-selected styling, viewport, and scroll position remain stable.
-    /// Lowered structure and inline-media requests are rebuilt from the exact
-    /// prefix now available; decoded images survive only while still named by
-    /// the replacement document.
     #[cfg(feature = "smolweb")]
     pub fn replace_body(&mut self, url: &str, body: &str) {
         let mut input = EngineInput::new(url, body);
@@ -192,8 +166,6 @@ impl SmolwebDocument {
         self.replace_input(&input);
     }
 
-    /// Replace a streamed body and its response MIME explicitly. `None` means
-    /// unknown MIME; it never borrows interpretation metadata from an old page.
     #[cfg(feature = "smolweb")]
     pub fn replace_input(&mut self, input: &EngineInput) {
         let mut document = lower(input);
@@ -202,10 +174,6 @@ impl SmolwebDocument {
         self.source_content_type = input.content_type.clone();
     }
 
-    /// Replace the retained document in place with an already-lowered one,
-    /// keeping style, viewport, scroll and still-named images. Fold state is
-    /// reconciled by heading key, so it survives streamed prefixes and drops
-    /// only for an edited heading; a new address starts fresh.
     pub fn replace_document(&mut self, document: EngineDocument) {
         self.pending_reading = if document.address == self.document.address {
             self.reading_anchor()
@@ -235,9 +203,6 @@ impl SmolwebDocument {
         self.presented = false;
     }
 
-    /// The host's reading face. Code and column-aligned menu formats retain
-    /// their monospace role. A supplied sans-serif generic can fill glyphs
-    /// missing from the prose face; all font bytes remain host-owned.
     pub fn set_font_family(&mut self, family: &str) {
         if !FIXED_WIDTH_MENU_TYPES.contains(&self.document.content_type.as_str()) {
             self.style.body_font_family = format!("{family}, sans-serif, monospace");
@@ -254,8 +219,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Replace host-chosen CSS generic resources atomically; retained reflow
-    /// and viewport changes use this same ledger.
     pub fn set_generic_fonts(
         &mut self,
         fonts: Vec<(String, Vec<u8>)>,
@@ -271,8 +234,6 @@ impl SmolwebDocument {
         Ok(true)
     }
 
-    /// Replace the host's segmenter dictionaries. The current layout is redone
-    /// only when its text wanted one of them.
     pub fn set_segmenter_dictionaries(&mut self, dictionaries: Vec<DictionaryBlob>) {
         let brought = dictionaries
             .iter()
@@ -293,8 +254,6 @@ impl SmolwebDocument {
         }
     }
 
-    /// Dictionaries the current layout's text met without: what the host
-    /// should fetch and hand to [`Self::set_segmenter_dictionaries`].
     pub fn wanted_segmenter_dictionaries(&self) -> SegmenterDictionaries {
         self.layout
             .as_ref()

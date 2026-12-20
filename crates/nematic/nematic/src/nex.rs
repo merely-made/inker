@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Nex engine — parser for Nex (`nex://`), the minimal smolweb protocol
-//! (<https://nex.nightfall.city>).
-//!
-//! Nex distinguishes two response shapes:
-//!
-//! - **Directory listings** — one entry per line. Lines ending in `/` are
-//!   subdirectories; lines without a trailing `/` are files. There is no
-//!   item-type prefix (unlike gopher).
-//! - **Plain text** — content responses; the body is just text.
-//!
-//! Detection is by line shape: if every non-empty line is *short* and
-//! either ends with `/` or contains no whitespace, treat the body as a
-//! directory listing. Otherwise delegate body parsing to the text engine.
-//!
-//! Directory entries are emitted as a [`Block::List`] of
-//! [`InlineSpan::Link`] spans, with URLs synthesised relative to
-//! [`EngineInput::address`].
-
 use errand::parse::nex::{NexEntry, base_url, parse as parse_nex};
 use inker::{
     Block, DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError,
@@ -30,10 +6,8 @@ use inker::{
 
 use crate::TextEngine;
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.nex";
 
-/// Nex protocol body engine.
 pub struct NexEngine {
     text: TextEngine,
 }
@@ -58,8 +32,6 @@ impl Engine for NexEngine {
     }
 
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
-        // errand classifies the body: directory entries, or a content response the
-        // text engine renders. Directory URLs resolve against errand's `base_url`.
         match parse_nex(&input.body) {
             Some(entries) => Ok(render_directory(&input.address, &entries)),
             None => {
@@ -169,8 +141,6 @@ mod tests {
 
     #[test]
     fn directory_listing_falls_back_when_address_lacks_trailing_slash() {
-        // `nex://host/page` — the `/page` part is dropped; entries resolve
-        // against the parent.
         let body = "next.txt\n";
         let doc = render("nex://example.test/page", body);
         assert_eq!(doc.outgoing_links(), vec!["nex://example.test/next.txt"]);
@@ -180,7 +150,6 @@ mod tests {
     fn content_response_dispatches_to_text() {
         let body = "This is a content response.\n\nIt has multiple paragraphs of prose with spaces and punctuation.\n";
         let doc = render("nex://example.test/page", body);
-        // Content responses retain their literal line structure, not a List.
         assert!(matches!(doc.blocks[0], Block::Preformatted { .. }));
         assert_eq!(doc.content_type, "text/plain");
         assert_eq!(doc.provenance.source_kind.as_deref(), Some("nematic.nex"));
@@ -190,14 +159,11 @@ mod tests {
     #[test]
     fn empty_body_falls_back_to_text() {
         let doc = render("nex://example.test/empty", "");
-        // Empty bodies are not directory listings — TextEngine produces no
-        // blocks for empty bodies.
         assert!(doc.blocks.is_empty());
     }
 
     #[test]
     fn lines_with_whitespace_disqualify_directory_detection() {
-        // First line is a valid entry, but second line has whitespace ("a b").
         let body = "ok\na b\n";
         let doc = render("nex://example.test/", body);
         assert!(matches!(doc.blocks[0], Block::Preformatted { .. }));

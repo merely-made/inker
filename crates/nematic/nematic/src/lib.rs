@@ -1,52 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # Nematic
-//!
-//! Portable smolweb engine for the [`mere`](https://crates.io/crates/mere)
-//! browser. It lowers Gemini, Gopher, Markdown, Djot, RSS/Atom, and
-//! other lightweight formats into portable [`inker::EngineDocument`] values.
-//!
-//! The name *nematic* is borrowed from liquid-crystal physics: a nematic
-//! phase has *orientational* order without *positional* order — rod-shaped
-//! molecules all point the same way but otherwise flow freely. Light passes
-//! through aligned nematic crystals coherently; that's the basis of LCDs.
-//! The metaphor for a smolweb rendering engine: organized-but-flowing,
-//! threads aligned, the reader sees through to the meaning without
-//! layout-noise getting in the way.
-//!
-//! ## Engines
-//!
-//! Nematic implements concrete [`inker::Engine`]s. Currently shipped:
-//!
-//! - [`MarkdownEngine`] — CommonMark via `pulldown-cmark`
-//! - [`GemtextEngine`] — Gemini's `text/gemini` line-oriented format
-//! - [`GopherEngine`] — RFC 1436 gopher menu parser
-//! - [`FeedEngine`] — RSS 2.0, Atom 1.0, and JSON Feed 1.x syndication feeds
-//! - [`TextEngine`] — plain text with paragraph splitting
-//! - [`FileEngine`] — extension-based dispatch for `file://` content
-//! - [`FingerEngine`] — RFC 1288 finger protocol responses
-//! - [`DjotEngine`] — native Djot
-//! - [`ScrollEngine`] — Scroll smolweb body (gemtext or markdown)
-//! - [`SpartanEngine`] — Spartan smolweb body (gemtext or markdown)
-//! - [`TitanEngine`] — Titan response body (gemtext; upload is transport-side)
-//! - [`MicronEngine`] — Guide-qualified Micron syntax with explicit projection limits
-//! - [`MicronSubsetEngine`] — compatibility preview for the original capture subset
-//! - [`MisfinEngine`] — Misfin gemini-style mail body (gemtext)
-//! - [`NexEngine`] — Nex directory listings + content
-//! - [`GuppyEngine`] — Guppy UDP-smolweb body (gemtext)
-//! - [`HtmlFragmentEngine`] — sanitized reader-mode HTML fragments
-//!
-//! Use [`engines`] to get a `Vec<Box<dyn Engine>>` of all default nematic
-//! engines for one-call registration with [`inker::EngineRegistry`].
-//!
-//! ## Status
-//!
-//! Pre-1.0. Micron keeps unsupported presentation and request behavior explicit.
-
 #![doc(html_root_url = "https://docs.rs/nematic/0.1.0")]
 
 pub mod feed;
@@ -90,8 +41,6 @@ pub use titan::{ENGINE_ID as ENGINE_TITAN, TitanEngine};
 
 use inker::Engine;
 
-/// All default nematic engines, ready to register with an
-/// [`inker::EngineRegistry`].
 pub fn engines() -> Vec<Box<dyn Engine>> {
     #[allow(unused_mut)]
     let mut engines: Vec<Box<dyn Engine>> = vec![
@@ -117,10 +66,8 @@ pub fn engines() -> Vec<Box<dyn Engine>> {
     engines
 }
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";
 
 #[cfg(test)]
@@ -228,7 +175,6 @@ mod tests {
             let result = registry.dispatch(&decision(id), &EngineInput::new("a:b", "hi"));
             assert!(result.is_ok(), "dispatch for {id} failed: {result:?}");
         }
-        // Feed needs a minimal valid XML body to avoid `InvalidContent`.
         let result = registry.dispatch(
             &decision(ENGINE_FEED),
             &EngineInput::new(

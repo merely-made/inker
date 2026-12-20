@@ -1,9 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use inker::{KeyboardModifiers, SurfaceImeEvent, SurfaceWheelEvent};
 
-/// A token for the live Servo process, without a reference to the old device.
 #[derive(Clone)]
 pub struct ServoRecoveryHandle(grafting_servo::ServoRecoveryHandle);
 
@@ -15,11 +12,6 @@ impl ServoGraftFactory {
 }
 
 impl ServoRecoveryHandle {
-    /// Reuse the profile and process, not the retired pages. After a successful
-    /// rebind obtain a new handle from the returned factory.
-    ///
-    /// # Errors
-    /// Rejects stale generations, live views, wrong threads or incompatible devices.
     pub fn rebind(
         &self,
         device: wgpu::Device,

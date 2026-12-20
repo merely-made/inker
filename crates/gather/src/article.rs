@@ -1,31 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A reader article out of supplied HTML or XHTML.
-//!
-//! It moved here from gazette on 2026-11-03: it parses through Genet's static
-//! DOM and asks Fleece's extractor, which is this crate's job, and it keeps
-//! gazette-ledger's dependencies to published crates.
-
 use crate::{Article, extract_article};
 
-/// Extract a reader article from supplied HTML without fetching or storing it.
-///
-/// Gazette's future poller owns response acquisition and persistence. This helper
-/// only admits declared HTML, parses it through the static DOM, and asks Fleece
-/// whether the document has a readable article.
 pub fn article_from_html(content_type: Option<&str>, html: &str) -> Option<Article> {
     let document = crate::html_doc::parse_declared_html(content_type, html)?;
     extract_article(&document)
 }
 
-/// The title and visible body text of supplied HTML or XHTML, without
-/// fetching or storing it: what a native "keep page text" records. Declared
-/// HTML only, parsed through Genet's static DOM; script and style are not
-/// text. The caller bounds the result.
 pub fn page_text_from_html(
     content_type: Option<&str>,
     html: &str,

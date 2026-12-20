@@ -4,9 +4,6 @@ name = "illume"
 version = "0.1.0"
 edition = "2024"
 license = "MPL-2.0"
-# Landed in mere 2026-09-03 (platform boundary plan, P3). Inherited now:
-# mere's workspace repository is this crate's home, where genet's pointed
-# at upstream servo, which is why these lines were spelled out before.
 repository.workspace = true
 description = "Portable, pure-Rust, wasm-safe text lexer and syntax highlighter: djot structure plus a pluggable inner-language injection registry over a logos pack, and a prose-entity pass (URLs, mentions, tags). Host- and toolkit-agnostic; emits (range, kind) spans, no UI dependency."
 documentation = "https://docs.rs/illume"
@@ -18,14 +15,8 @@ readme = "README.md"
 path = "src/lib.rs"
 
 [dependencies]
-# The djot pull-parser. Highlighting is driven from jotdown's byte-offset event
-# stream (separate from any block/meaning model a host layers on top).
 jotdown = "0.10"
-# DFA lexer generator for the curated injection pack — the fastest pure-Rust token
-# lexer, wasm-clean, no C. Each pack language is a small token enum.
 logos = "0.16"
-# Reuse-lexers over a parser applications already ship (feature `markdown`),
-# moved from knot-editor-host under the engine split plan, D17.
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
 [features]

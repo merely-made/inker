@@ -1,43 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! PaintList producer.
-//!
-//! Walks a [`crate::DocumentRenderPacket`] and emits an [`InkerPaintList`]
-//! — an implementation of [`paint_list_api::PaintList`], the engine-facing
-//! display-list vocabulary shared across the Mere/Genet renderer
-//! ecosystem. The list lowers to a `netrender::Scene` via
-//! `paint_list_render` (see [`crate::netrender_backend`]); it can equally
-//! cross IPC or sit in a capture/replay fixture, since the vocabulary is
-//! fully serializable and self-contained.
-//!
-//! This is the portable half of the rendering path: it depends only on
-//! `paint_list_api` (euclid + serde, no wgpu) plus parley's font handles,
-//! so it builds everywhere the rest of document-canvas does. The Scene
-//! lowering lives behind the `netrender` feature.
-//!
-//! ## Font handling
-//!
-//! Each glyph run carries a [`FontFaceId`](crate::FontFaceId) — parley's
-//! *actually-shaped* face. The producer resolves it through the
-//! [`FontTable`](crate::FontTable) sidecar (built during layout, carried
-//! beside the packet), extracts the face bytes once per unique face into
-//! the list's [`PaintList::fonts`] side-table, and references them from
-//! each `DrawText` by `FontInstanceKey`.
-//!
-//! There is no `(family, weight, style)` re-resolution: the glyph ids and
-//! the shipped face come from the *same* parley face, so a fallback can't
-//! desync them (the bug this producer used to have). A run whose face is
-//! somehow absent from the sidecar falls back to a placeholder rect —
-//! defensive only; a table from the same layout pass always contains it.
-//!
-//! Interaction regions (`InteractionKind::Link`) are not represented in
-//! the paint list — it carries pixels, not hit-test trees. The host
-//! consumes the packet's `interactions` separately.
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -56,14 +16,8 @@ use crate::types::{
     RenderedBlockKind,
 };
 
-/// Half the hairline thickness used for [`RenderedBlockKind::Rule`]
-/// (the rule fills a 1px strip centered on its mid-line).
 const RULE_HALF_THICKNESS: f32 = 0.5;
 
-/// A document-view paint list: the unit of paint output for one rendered
-/// frame of an [`inker`](https://crates.io/crates/inker) document.
-/// Implements [`PaintList`] so it lowers through the shared
-/// `paint_list_render` translator like any other engine's output.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct InkerPaintList {
     viewport: DeviceIntSize,
@@ -94,14 +48,6 @@ impl PaintList for InkerPaintList {
     }
 }
 
-/// Build an [`InkerPaintList`] from a [`DocumentRenderPacket`] and its
-/// [`FontTable`] sidecar (both produced by
-/// [`layout_document`](crate::layout_document)).
-///
-/// `fonts` supplies the real face bytes parley shaped each run against;
-/// `colors` supplies theme primitives. Every text run renders as real
-/// glyphs — no host font wiring required, since the faces come from
-/// parley's own shaping.
 pub fn paint_list_from_packet(
     packet: &DocumentRenderPacket,
     fonts: &FontTable,
@@ -110,8 +56,6 @@ pub fn paint_list_from_packet(
     paint_list_from_packet_with_images(packet, fonts, colors, &HashMap::new())
 }
 
-/// Build a paint list while resolving image blocks against decoded host
-/// resources keyed by the block URL.
 pub fn paint_list_from_packet_with_images(
     packet: &DocumentRenderPacket,
     fonts: &FontTable,
@@ -135,9 +79,6 @@ pub fn paint_list_from_packet_with_images(
     }
 }
 
-/// Walk state: accumulates `PaintCmd`s + the font side-table, interning
-/// each referenced [`FontFaceId`] to a single `FontInstanceKey` (and
-/// shipping its bytes from the sidecar once).
 struct Builder<'a> {
     face_table: &'a FontTable,
     colors: &'a ColorVocabulary,
@@ -196,8 +137,6 @@ impl<'a> Builder<'a> {
                 }
             },
             RenderedBlockKind::Rule => {
-                // Hairline: a 1px-tall strip centered on the rect's
-                // vertical midpoint. Lowered as a (filled) line primitive.
                 let mid_y = block.bounds.origin.y + block.bounds.size.height * 0.5;
                 let strip = Rect::from_xywh(
                     block.bounds.origin.x,
@@ -226,16 +165,10 @@ impl<'a> Builder<'a> {
             self.push_rect(glyph_run_bounds(run), background);
         }
         let Some(font_instance) = self.intern_font(run.font_face) else {
-            // The run's face isn't in the sidecar — shouldn't happen for a
-            // table produced by the same layout pass. Placeholder rect so
-            // the text-shaped region is still visible.
             self.push_rect(glyph_run_bounds(run), self.colors.placeholder_text);
             return;
         };
 
-        // Translate each PositionedGlyph (relative to run.origin) into a
-        // PaintList GlyphInstance (absolute in packet space, baseline-
-        // anchored).
         let baseline_y = run.origin.y + run.baseline_y;
         let glyphs: Vec<GlyphInstance> = run
             .glyphs
@@ -276,9 +209,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Map a run's [`FontFaceId`] to the `FontInstanceKey` the side-table
-    /// holds for it, minting the key + shipping the face bytes (from the
-    /// sidecar) on first sight. `None` only if the sidecar lacks the face.
     fn intern_font(&mut self, face: FontFaceId) -> Option<FontInstanceKey> {
         if let Some(&key) = self.face_keys.get(&face) {
             return Some(key);
@@ -344,7 +274,6 @@ fn glyph_run_bounds(run: &GlyphRun) -> Rect {
         run.origin.x,
         run.origin.y,
         advance.max(1.0),
-        // Approximate run height as font size * a generous line-gap factor.
         run.font_size * 1.4,
     )
 }

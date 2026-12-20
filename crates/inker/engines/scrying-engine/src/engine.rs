@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `ScryingTileEngine` — the `inker::SurfaceEngine` impl + host-supplied
-//! `ProducerFactory` for constructing concrete scrying producers.
-
 use std::sync::Arc;
 
 use inker::{
@@ -17,39 +8,21 @@ use scrying::WebSurfaceProducer;
 
 use crate::producer::ScryingProducer;
 
-/// Engine ID this engine registers under. Mirrors `inker::routing::ENGINE_SCRYING_WEB`.
 pub const SCRYING_WEB_ENGINE_ID: &str = "scrying.web";
 
-/// Host-supplied factory that builds a concrete scrying producer given a
-/// resolved [`SurfaceSpawnRequest`].
-///
-/// The engine itself can't construct platform producers because they need
-/// host resources the engine doesn't own:
-/// - parent HWND (Windows) / parent NSView (macOS) / GTK widget (Linux),
-/// - the host's wgpu device (or fence share-handle for explicit GPU sync),
-/// - per-platform composition controller plumbing.
-///
-/// The host implements this trait once (per platform) and hands an `Arc` of
-/// it to [`ScryingTileEngine::new`]. The engine then plumbs the spawn
-/// request through on each tile spawn.
 pub trait ProducerFactory: Send + Sync {
-    /// Build a fresh scrying producer for this request, or return a
-    /// [`SurfaceError::SpawnFailed`] describing why.
     fn build(
         &self,
         request: &SurfaceSpawnRequest,
     ) -> Result<Box<dyn WebSurfaceProducer>, SurfaceError>;
 }
 
-/// `inker::SurfaceEngine` impl backed by scrying.
 pub struct ScryingTileEngine {
     declaration: PresentationDeclaration,
     factory: Arc<dyn ProducerFactory>,
 }
 
 impl ScryingTileEngine {
-    /// Construct the engine. The host's `factory` knows how to build a
-    /// platform producer.
     pub fn new(factory: Arc<dyn ProducerFactory>) -> Self {
         Self {
             declaration: PresentationDeclaration::surface(SCRYING_WEB_ENGINE_ID),
@@ -67,8 +40,6 @@ impl SurfaceEngine for ScryingTileEngine {
         self.declaration.reaches.a11y
     }
 
-    /// Composited frames from the system WebView; opaque to assistive technology, and
-    /// presents no scheme or content type, so it is reached by pin or override.
     fn declaration(&self) -> PresentationDeclaration {
         self.declaration.clone()
     }
@@ -99,14 +70,10 @@ mod tests {
         native_frame::{CapabilityStatus, NativeFrameKind, UnsupportedReason},
     };
 
-    /// Minimal producer stub — implements scrying's trait, returns OverlayOnly
-    /// frames + Unsupported for everything else. Used to drive the spawn
-    /// pipeline through the registry in tests.
     struct OverlayStub;
 
     impl WebSurfaceProducer for OverlayStub {
         fn capabilities(&self) -> WebSurfaceCapabilities {
-            // Non-exhaustive since scrying 0.8: start from a probe.
             let mut caps = WebSurfaceCapabilities::probe(None);
             caps.backend = SystemWebviewBackend::Unknown;
             caps.preferred_mode = WebSurfaceMode::NativeChildOverlay;
@@ -192,8 +159,6 @@ mod tests {
             .ok()
             .expect("spawn ok");
 
-        // OverlayStub → WebSurfaceFrame::OverlayOnly maps to None for v1
-        // (no native texture available).
         match producer.acquire_frame() {
             Ok(opt) => assert!(matches!(opt, Option::<SurfaceFrame>::None)),
             Err(err) => panic!("unexpected acquire_frame err: {err:?}"),

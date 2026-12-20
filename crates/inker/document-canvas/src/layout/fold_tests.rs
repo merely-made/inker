@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P1 fold-aware layout, asserted over the committed Micron probe pages and
-//! inline sources: skipped extents, reserved link identities, heading markers
-//! and fold and in-page regions, plus the P1b marker and in-page adornment
-//! tokens and P1c's custom adornment glyph.
-
 use inker::{
     Block, DocumentFold, DocumentNavigation, DocumentProvenance, DocumentTrustState, Engine,
     EngineInput, FoldMarkers, FoldState, inline_text,
@@ -29,7 +18,6 @@ macro_rules! pages {
     };
 }
 
-/// Every committed page with a collapsible heading.
 const FOLD_PAGES: &[(&str, &str)] = pages![
     "guide-structure.mu",
     "navigation/probe-nav-05-closed-target.mu",
@@ -69,7 +57,6 @@ fn page(file: &str) -> EngineDocument {
     micron(file, source)
 }
 
-/// Markers off, so a folded heading shapes exactly like an unfolded one.
 fn unmarked() -> DocumentStyleSheet {
     let mut style = DocumentStyleSheet::default();
     style.fold_markers = FoldMarkers {
@@ -257,7 +244,6 @@ fn probe_08_a_heading_gets_a_fold_region_and_the_style_sheet_marker() {
     assert_eq!(glyphs(&marked, &open), glyphs(&unmarked(), &open) + 2);
 }
 
-/// The top-level block holding the link labelled `label`.
 fn link_row<'a>(packet: &'a DocumentRenderPacket, label: &str) -> &'a RenderedBlock {
     let bounds = region(packet, label).bounds;
     let y = bounds.origin.y + bounds.size.height * 0.5;
@@ -268,7 +254,6 @@ fn link_row<'a>(packet: &'a DocumentRenderPacket, label: &str) -> &'a RenderedBl
         .unwrap_or_else(|| panic!("no block under {label:?}"))
 }
 
-/// Glyphs painted in the top-level block holding the link labelled `label`.
 fn link_row_glyphs(packet: &DocumentRenderPacket, label: &str) -> usize {
     let RenderedBlockKind::Text { glyph_runs } = &link_row(packet, label).kind else {
         panic!("{label:?} row is text");
@@ -285,7 +270,6 @@ const TOKEN_PAGES: [&str; 3] = [
 #[test]
 fn p1b_probes_05_09_17_default_tokens_paint_as_p1_did() {
     let default = DocumentStyleSheet::default();
-    // P1 adorned in-page links with the network token; the markers are Inker's.
     let mut p1 = default.clone();
     p1.in_page_link_adornment = p1.link_adornment.clone();
     p1.fold_markers = FoldMarkers::default();
@@ -324,7 +308,6 @@ fn p1b_probe_09_in_page_and_network_adornments_paint_independently() {
             link_row_glyphs(&packet, "same-node page load, positive control"),
         )
     };
-    // Both scheme arrows are one glyph plus a space.
     let (on, off) = (LinkAdornment::SchemeArrow, LinkAdornment::None);
     let arrow = on.prefix_for("#", None).unwrap().chars().count();
     let (in_page, network) = rows(&off, &off);
@@ -344,9 +327,6 @@ fn paint_tokens(
     layout_document(doc, viewport(), &style)
 }
 
-/// The row holding the link labelled `label`, each run's face id replaced by
-/// that face's index in `faces`. Ids number faces by first use across the
-/// page, so a glyph in an earlier row can renumber a row it never touched.
 fn row_by_face(
     laid: &LaidOutDocument,
     label: &str,
@@ -376,7 +356,6 @@ const PROBE_05_IN_PAGE: [&str; 2] = [
 ];
 const NETWORK: &str = "network page load";
 
-/// Probe 05's two in-page links with a network link added above them.
 fn probe_05_with_a_network_link() -> EngineDocument {
     let file = "navigation/probe-nav-05-closed-target.mu";
     let (_, source) = FOLD_PAGES.iter().find(|(name, _)| *name == file).unwrap();
@@ -424,7 +403,6 @@ fn p1c_probe_05_a_custom_in_page_glyph_paints_beside_the_network_arrow() {
         row(&themed, NETWORK),
         "control: the network row is adorned"
     );
-    // Laid out verbatim: spelled as the in-page arrow, the glyph paints as it.
     let spelled = LinkAdornment::Glyph(arrow.prefix_for("#", None).unwrap().into());
     assert_eq!(
         paint_tokens(&doc, &arrow, &spelled).packet,

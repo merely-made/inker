@@ -27,8 +27,6 @@ struct InputLog {
 
 struct RecordingProducer(Rc<RefCell<InputLog>>);
 
-// Required non-input methods refuse use so this fixture cannot accidentally
-// simulate successful navigation, frame import, or script execution.
 macro_rules! unused_operation {
         ($($name:ident($($arg:ident: $ty:ty),*);)*) => {$ (
             fn $name(&mut self, $($arg: $ty),*) -> Result<(), WeldError> {

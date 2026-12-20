@@ -1,32 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One feed entry as its own document (smolweb fidelity plan WS4, R4; Mere
-//! stack seams ruling S75).
-//!
-//! An entry that carries its body is addressed as the feed address with the
-//! entry's guid as its fragment. Asked for that address, the feed engine
-//! renders the entry alone: its body lowered through the html-fragment
-//! engine's passive subset, the article URL its canonical link. Without a
-//! body, the document is the summary and a link out.
-
 use errand::parse::feed::FeedEntry;
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, EngineDocument, EngineInput,
     InlineSpan,
 };
 
-/// The address of `guid`'s own document within the feed at `feed_address`.
 pub(super) fn entry_address(feed_address: &str, guid: &str) -> String {
     let base = feed_address.split('#').next().unwrap_or(feed_address);
     format!("{base}#{}", encode_fragment(guid))
 }
 
-/// The entry an address names by its fragment, if the address has one and an
-/// entry's guid matches it.
 pub(super) fn entry_for<'a>(address: &str, entries: &'a [FeedEntry]) -> Option<&'a FeedEntry> {
     let (_, fragment) = address.split_once('#')?;
     let guid = decode_fragment(fragment);
@@ -35,7 +17,6 @@ pub(super) fn entry_for<'a>(address: &str, entries: &'a [FeedEntry]) -> Option<&
         .find(|entry| entry.guid.as_deref() == Some(guid.as_str()))
 }
 
-/// Render `entry` as its own document at `input.address`.
 pub(super) fn render(input: &EngineInput, entry: &FeedEntry, engine_id: &str) -> EngineDocument {
     let title = entry.title.clone().unwrap_or_default();
     let mut blocks = Vec::new();
@@ -97,8 +78,6 @@ pub(super) fn render(input: &EngineInput, entry: &FeedEntry, engine_id: &str) ->
     }
 }
 
-/// The body's blocks through the html-fragment engine, resolving against
-/// `base`; its diagnostics join the document's.
 #[cfg(feature = "html-fragment")]
 fn body_blocks(
     html: &str,
@@ -111,15 +90,12 @@ fn body_blocks(
         .ok()?;
     diagnostics.extend(document.diagnostics);
     let mut blocks = document.blocks;
-    // The body is the article's, so its relative links are too; the host would
-    // otherwise resolve them against the feed's address.
     if let Ok(base) = url::Url::parse(base) {
         resolve_blocks(&mut blocks, &base);
     }
     Some(blocks)
 }
 
-/// Resolve every link and image URL in `blocks` against `base`.
 #[cfg(feature = "html-fragment")]
 fn resolve_blocks(blocks: &mut [Block], base: &url::Url) {
     for block in blocks {
@@ -140,7 +116,6 @@ fn resolve_blocks(blocks: &mut [Block], base: &url::Url) {
                 }
             },
             Block::Image { url, .. } => resolve_url(url, base),
-            // The html-fragment engine emits none of the other kinds.
             _ => {},
         }
     }
@@ -174,8 +149,6 @@ fn resolve_url(href: &mut String, base: &url::Url) {
     }
 }
 
-/// Without the html-fragment engine there is no passive lowering to trust,
-/// so the entry falls back to its summary.
 #[cfg(not(feature = "html-fragment"))]
 fn body_blocks(
     _html: &str,
@@ -188,7 +161,6 @@ fn body_blocks(
     None
 }
 
-/// Percent-encode everything outside RFC 3986's unreserved set.
 fn encode_fragment(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for byte in raw.bytes() {
@@ -201,7 +173,6 @@ fn encode_fragment(raw: &str) -> String {
     out
 }
 
-/// Decode `%XX` escapes; a malformed escape stays as written.
 fn decode_fragment(raw: &str) -> String {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

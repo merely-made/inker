@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 const RFC_5147: &str = crate::RFC5147_CONFORMS_TO;
@@ -11,10 +7,6 @@ use oxjsonld::{JsonLdParser, JsonLdRemoteDocument};
 use oxrdf::{BlankNode, Dataset, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term};
 use std::collections::{HashMap, HashSet};
 
-// An offline copy of <http://www.w3.org/ns/anno.jsonld>, used under the W3C
-// Software and Document License: <https://www.w3.org/copyright/software-license/>.
-// The loader below accepts only this URI, so the conformance fixture cannot
-// make a network request or silently substitute a host cache.
 const W3C_ANNOTATION_CONTEXT: &str = r#"{
  "@context": {
     "oa":      "http://www.w3.org/ns/oa#",
@@ -147,7 +139,6 @@ fn fixture() -> FleeceAnnotationRecord {
     let document = crate::extract_document(&StaticDocument::parse(html));
     let exact = "durable passage";
     let start = document.page.text.find(exact).expect("fixture text") as u64;
-    // Fleece positions are Unicode code points, not UTF-8 byte offsets.
     let start = document.page.text[..start as usize].chars().count() as u64;
     let end = start + exact.chars().count() as u64;
     let anchor = crate::anchor_for_range(
@@ -484,10 +475,7 @@ fn changed_text_or_selector_is_rejected_before_reopen_accepts_it() {
 #[path = "tests/json_ld.rs"]
 mod json_ld;
 
-/// Selector JSON exactly as this bridge wrote it before the W3C projection
-/// moved into Fleece's `wire` feature.
 const SELECTORS_V1: &str = include_str!("../../tests/fixtures/eidetic_bridge/selectors_v1.json");
-/// A whole record as stored before that move.
 const RECORD_V1: &str =
     include_str!("../../tests/fixtures/eidetic_bridge/annotation_record_v1.json");
 
@@ -508,12 +496,8 @@ fn records_stored_before_the_move_still_load_and_validate() {
         serde_json::to_value(&stored).expect("re-encode"),
         serde_json::from_str::<serde_json::Value>(RECORD_V1).expect("stored JSON"),
     );
-    // The record carries the producing Fleece version, which moves; its
-    // target and selectors must not.
     let built = fixture();
     assert_eq!(stored.target, built.target);
-    // Value equality ignores key order. The capture address also depends
-    // on the bytes of the envelope's @context and the second selector set.
     assert_eq!(
         stored.annotation_json_ld().unwrap(),
         built.annotation_json_ld().unwrap()
@@ -523,8 +507,6 @@ fn records_stored_before_the_move_still_load_and_validate() {
 #[test]
 fn reordered_stored_objects_validate_without_rewriting_the_envelope() {
     let mut stored: FleeceAnnotationRecord = serde_json::from_str(RECORD_V1).unwrap();
-    // With serde_json/preserve_order, the envelope can have a different
-    // object order from the matching selectors on the top-level target.
     for value in stored
         .annotation
         .target

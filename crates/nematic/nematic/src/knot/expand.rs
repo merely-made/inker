@@ -1,24 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit native guest projections and inline note readings.
-//!
-//! A declaration may ask for a pure protocol projection of its own fenced
-//! source. Ordinary language-labelled code examples remain code blocks.
-//!
-//! See `design_docs/nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md`.
-
 use std::mem;
 
 use inker::{Block, Engine, EngineInput, InlineSpan};
 
 use crate::{GemtextEngine, GopherEngine, NexEngine};
 
-/// Project explicit protocol guests. Unknown guest languages and code examples
-/// remain editable native source without a projected interpretation.
 pub(crate) fn project_guests(blocks: &mut Vec<Block>) {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for block in mem::take(blocks) {
@@ -42,9 +27,6 @@ pub(crate) fn project_guests(blocks: &mut Vec<Block>) {
     *blocks = out;
 }
 
-/// Dispatch a single fence (`language`, `text`) to the right parser.
-/// Returns `None` for languages this knot module doesn't recognise; the
-/// caller keeps the original code block in that case.
 fn expand_fenced(language: &str, text: &str) -> Option<Vec<Block>> {
     let lang = language.trim().to_ascii_lowercase();
     match lang.as_str() {
@@ -60,9 +42,6 @@ fn expand_fenced(language: &str, text: &str) -> Option<Vec<Block>> {
 }
 
 fn parse_via_engine(engine: &dyn Engine, text: &str) -> Vec<Block> {
-    // The fence content has no canonical address of its own; pass an
-    // opaque placeholder so the inner engine has something for its
-    // provenance.canonical_uri.
     let input = EngineInput::new(format!("knot-fence:{}", engine.engine_id()), text);
     match engine.render(&input) {
         Ok(doc) => doc.blocks,
@@ -106,15 +85,9 @@ fn parse_feed_entry(text: &str) -> Block {
         content_address: None,
     };
 
-    // If extras exist, emit them as sibling MetadataRows after the entry.
-    // Caller flattens them in.
     if extras.is_empty() {
         entry
     } else {
-        // Compress to a single Quote so the entry-plus-extras structure
-        // stays grouped. Simpler: put extras in a Quote following the
-        // entry. But callers expect a single block return. Fold extras
-        // into a Quote that wraps the entry + extras.
         let mut grouped = vec![entry];
         grouped.extend(extras);
         Block::Quote { blocks: grouped }
@@ -175,9 +148,6 @@ fn parse_badges(text: &str) -> Vec<Block> {
 }
 
 fn parse_kv_lines(text: &str) -> Vec<(String, String)> {
-    // Preserve original key case — metadata-row labels are user-facing.
-    // Schema-matching parsers (parse_feed_entry / parse_feed_header) lowercase
-    // their own comparison keys.
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -188,20 +158,6 @@ fn parse_kv_lines(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-// =============================================================================
-// Inline wikilinks `[[name]]` + hashtags `#tag`
-// =============================================================================
-
-/// Walk all blocks and rewrite inline wikilinks / hashtags in-place.
-///
-/// - `[[node-name]]` → `InlineSpan::Link { url: "mere://node/<slug>", … }`
-///   where `<slug>` is the name lowercased and spaces replaced with `-`.
-///   The link's display text stays the original `node-name` so the surface
-///   form is preserved.
-/// - `#tag` → consumed from the text and emitted as a sibling
-///   `Block::Badge { text: "#tag" }` appended after the
-///   containing paragraph. Hashtags are extracted (not preserved inline)
-///   so search / intelligence layers see them as semantic blocks.
 pub(super) fn rewrite_inline_extensions(blocks: &mut Vec<Block>) {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for block in mem::take(blocks) {
@@ -214,8 +170,6 @@ pub(super) fn rewrite_inline_extensions(blocks: &mut Vec<Block>) {
                 }
             },
             Block::Heading { level, spans } => {
-                // Hashtags inside headings aren't usually intended as tags;
-                // leave wikilinks rewritten but don't extract hashtags.
                 let rewritten = rewrite_spans_no_hashtags(spans);
                 out.push(Block::Heading {
                     level,
@@ -245,30 +199,20 @@ pub(super) fn rewrite_inline_extensions(blocks: &mut Vec<Block>) {
     *blocks = out;
 }
 
-/// Rewrite a span list: expand wikilinks inline, collect hashtags.
 fn rewrite_spans(spans: Vec<InlineSpan>) -> (Vec<InlineSpan>, Vec<String>) {
     let mut hashtags = Vec::new();
     let out = rewrite_span_list(spans, Some(&mut hashtags));
     (out, hashtags)
 }
 
-/// Rewrite a span list expanding wikilinks but leaving hashtags as text.
 fn rewrite_spans_no_hashtags(spans: Vec<InlineSpan>) -> Vec<InlineSpan> {
     rewrite_span_list(spans, None)
 }
 
-/// The single span-list walk. `hashtags` present means hashtag tokens are
-/// extracted from text runs into it; `None` leaves them as plain text. Both
-/// the paragraph and the heading path go through here, so a link's fields
-/// (notably its `rel` predicate) cannot survive one path and be dropped by
-/// the other.
 fn rewrite_span_list(
     spans: Vec<InlineSpan>,
     mut hashtags: Option<&mut Vec<String>>,
 ) -> Vec<InlineSpan> {
-    // pulldown-cmark splits punctuation like `[[` and `]]` into separate
-    // Text spans; merge adjacent Text runs first so wikilink boundaries
-    // are visible to the scanner.
     let merged = merge_adjacent_text(spans);
     let mut out = Vec::with_capacity(merged.len());
     for span in merged {
@@ -312,19 +256,11 @@ fn rewrite_one_span(
             let rewritten = rewrite_span_list(inner, hashtags.as_deref_mut());
             out.push(InlineSpan::Strong(rewritten));
         },
-        // Don't rewrite anything inside an existing link — its display text
-        // is already linked. Pass the whole span through verbatim so every
-        // field (url, title, spans, and the `rel` predicate that feeds
-        // `inker::link_statements`) survives untouched.
         link @ InlineSpan::Link { .. } => out.push(link),
         other => out.push(other),
     }
 }
 
-/// Scan a text run for `[[name]]` wikilinks and `#tag` hashtags. Emits
-/// rewritten spans into `out`. When `hashtags` is `Some`, hashtag tokens
-/// are extracted (not kept as text) and appended to the vec; when `None`,
-/// hashtags are left as plain text.
 fn expand_text(text: &str, out: &mut Vec<InlineSpan>, hashtags: Option<&mut Vec<String>>) {
     let mut buffer = String::new();
     let bytes = text.as_bytes();
@@ -332,7 +268,6 @@ fn expand_text(text: &str, out: &mut Vec<InlineSpan>, hashtags: Option<&mut Vec<
     let mut maybe_hashtags = hashtags;
 
     while i < text.len() {
-        // Wikilink: `[[...]]`
         if text[i..].starts_with("[[") {
             if let Some(end) = text[i + 2..].find("]]") {
                 let inner = &text[i + 2..i + 2 + end];
@@ -352,8 +287,6 @@ fn expand_text(text: &str, out: &mut Vec<InlineSpan>, hashtags: Option<&mut Vec<
             }
         }
 
-        // Hashtag: `#word` where `#` is at start-of-string or preceded by
-        // whitespace, and `word` is alphanumeric/underscore/dash, len ≥ 1.
         if bytes[i] == b'#' && (i == 0 || is_hashtag_boundary(bytes[i - 1])) {
             let tag_start = i + 1;
             let mut tag_end = tag_start;
@@ -371,8 +304,6 @@ fn expand_text(text: &str, out: &mut Vec<InlineSpan>, hashtags: Option<&mut Vec<
             }
         }
 
-        // Push one char's worth of bytes. Advance by char boundary length so
-        // we don't split a multi-byte UTF-8 codepoint.
         let ch = text[i..].chars().next().expect("non-empty remaining text");
         buffer.push(ch);
         i += ch.len_utf8();

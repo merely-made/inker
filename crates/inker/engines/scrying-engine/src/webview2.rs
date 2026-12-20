@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Controls available only to a host retaining the real WebView2 producer.
-//! The portable Scry adapter cannot obtain COM interfaces from a trait object.
-
 use inker::{
     DocumentFindDirection, DocumentFindQuery, DocumentFindState, DocumentZoomState, SurfaceError,
     WebSurfaceEvent,
@@ -25,12 +19,6 @@ fn failure(error: windows::core::Error) -> SurfaceError {
     SurfaceError::InputFailed(format!("WebView2: {error}"))
 }
 
-/// Apply the host's Chromium zoom range and return the controller's readback.
-/// WebView2 can normalize out-of-range values asynchronously; constrain the
-/// request to the existing 25%–500% page ladder before dispatch.
-///
-/// # Errors
-/// Invalid input, controller failure, or invalid effective factor.
 pub fn set_page_zoom(
     producer: &PlatformWebSurfaceProducer,
     factor: f32,
@@ -38,8 +26,6 @@ pub fn set_page_zoom(
     let controller = producer.controller();
     zoom(factor, |requested| {
         let mut effective = 0.;
-        // SAFETY: the producer owns the live controller on this UI thread;
-        // the readback pointer refers to a local f64 for the entire call.
         unsafe {
             controller.SetZoomFactor(requested).map_err(failure)?;
             controller.ZoomFactor(&mut effective).map_err(failure)?;
@@ -73,8 +59,6 @@ struct Native {
 impl Native {
     fn probe(producer: &PlatformWebSurfaceProducer) -> windows::core::Result<Self> {
         let web = producer.webview();
-        // SAFETY: the host holds the producer on its UI thread. Both returned
-        // interfaces retain their own COM references to this WebView.
         unsafe {
             Ok(Self {
                 environment: web.cast::<ICoreWebView2_2>()?.Environment()?.cast()?,
@@ -85,15 +69,11 @@ impl Native {
 
     fn start(&self, query: &DocumentFindQuery, done: Completion) -> windows::core::Result<()> {
         let term = CoTaskMemPWSTR::from(query.text.as_str());
-        // A separate callback slot per Start means a cancelled query, even
-        // one with identical text, cannot settle its successor.
         let callback =
             FindStartCompletedHandler::create(Box::new(move |result: windows::core::Result<()>| {
                 done.set(Some(result.map_err(|error| error.to_string())));
                 Ok(())
             }));
-        // SAFETY: options and term are live for the call; WebView2 retains
-        // the callback. The callback only updates its own owner-thread slot.
         unsafe {
             let options = self.environment.CreateFindOptions()?;
             options.SetFindTerm(*term.as_ref().as_pcwstr())?;
@@ -107,7 +87,6 @@ impl Native {
 
     fn read(&self) -> Result<(i32, i32), String> {
         let (mut count, mut ordinal) = (0, -1);
-        // SAFETY: both getters write to live locals on the owning thread.
         unsafe {
             self.find
                 .MatchCount(&mut count)
@@ -120,7 +99,6 @@ impl Native {
     }
 
     fn step(&self, direction: DocumentFindDirection) -> Result<(), String> {
-        // SAFETY: this instance retains the Find interface on its UI thread.
         unsafe {
             match direction {
                 DocumentFindDirection::Next => self.find.FindNext(),
@@ -167,11 +145,9 @@ impl Search {
             self.moving_from = Some((count, ordinal));
             return Ok(None);
         }
-        // With zero or one match every queued step wraps to the same result.
         self.steps.clear();
         let count =
             usize::try_from(count).map_err(|_| "negative WebView2 match count".to_string())?;
-        // ICoreWebView2Find returns a one-based ordinal, or -1 for none.
         let current = usize::try_from(ordinal).ok().and_then(|n| n.checked_sub(1));
         Ok(Some(DocumentFindState::engine_managed(
             self.query.clone(),
@@ -182,7 +158,6 @@ impl Search {
     }
 }
 
-/// One owner-thread find session. Poll after the producer's ordinary events.
 pub struct WebViewFind {
     native: Result<Native, String>,
     active: Option<Search>,
@@ -202,8 +177,6 @@ impl WebViewFind {
         self.native.is_ok()
     }
 
-    /// # Errors
-    /// Refuses absent runtime interfaces, invalid queries, and COM failures.
     pub fn request(
         &mut self,
         query: &DocumentFindQuery,
@@ -241,19 +214,15 @@ impl WebViewFind {
         Ok(())
     }
 
-    /// # Errors
-    /// The controller refused to stop an active search.
     pub fn clear(&mut self) -> Result<(), SurfaceError> {
         if self.active.take().is_some()
             && let Ok(native) = &self.native
         {
-            // SAFETY: this controller and its retained Find belong to the current thread.
             unsafe { native.find.Stop() }.map_err(failure)?;
         }
         Ok(())
     }
 
-    /// Observe completion, or dispatch one queued step after Start has settled.
     pub fn poll(&mut self) -> Option<WebSurfaceEvent> {
         let active = self.active.as_mut()?;
         let native = self.native.as_ref().ok()?;

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 
 use super::*;
@@ -72,8 +66,6 @@ fn an_unknown_operation_is_refused() {
     assert!(refused.is_err());
 }
 
-/// The default policy's rules as they were written by hand before the
-/// declarations existed.
 fn handwritten_policy() -> EngineRoutePolicy {
     let composited = SurfaceContractMode::CompositedTexture;
     let scheme = |schemes: &[&str], engine| {
@@ -128,8 +120,6 @@ fn handwritten_policy() -> EngineRoutePolicy {
 
 type Targets = BTreeMap<String, (String, SurfaceContractMode)>;
 
-/// Every scheme and content type a policy routes, with where it goes. Fails
-/// on a key two rules claim, which would make rule order matter.
 fn targets(policy: &EngineRoutePolicy) -> (Targets, Targets) {
     let (mut by_scheme, mut by_content_type) = (Targets::new(), Targets::new());
     for rule in &policy.rules {

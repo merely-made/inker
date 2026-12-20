@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -81,9 +75,6 @@ fn source_presentation_controls_inline_paint_and_block_geometry() {
 
 #[test]
 fn document_dedups_shared_face() {
-    // Two body paragraphs shape against the same family/weight, so
-    // parley returns the same face for both runs → one entry in the
-    // sidecar, and both runs carry the same FontFaceId.
     let laid = layout_document(
         &doc(vec![
             Block::Paragraph {
@@ -116,9 +107,6 @@ fn document_dedups_shared_face() {
 
 #[test]
 fn text_populates_font_sidecar() {
-    // Mirrors genet's `emit_with_layouts_populates_font_table`: real
-    // text yields a non-empty sidecar, every run's face resolves in
-    // it, and the resolved face carries real bytes.
     let laid = layout_document(
         &doc(vec![Block::Paragraph {
             spans: vec![InlineSpan::Text("hello".into())],
@@ -145,7 +133,6 @@ fn text_populates_font_sidecar() {
 
 #[test]
 fn soft_breaks_reflow_by_default_and_are_kept_when_preserved() {
-    // Gemtext's consecutive text lines, joined by soft breaks.
     let poem = || {
         doc(vec![Block::Paragraph {
             spans: vec![
@@ -178,10 +165,8 @@ fn nowrap_role_overflows_instead_of_wrapping() {
     };
     let narrow = Viewport::new(160.0, 800.0);
 
-    // Wrap (default): the block is constrained to the content width and wraps tall.
     let wrapped = layout_document(&make(), narrow, &DocumentStyleSheet::default()).packet;
 
-    // NoWrap: the body role lays out on its natural width, overflowing on one line.
     let mut sheet = DocumentStyleSheet::default();
     sheet.roles.body.wrap = crate::WrapPolicy::NoWrap;
     let unwrapped = layout_document(&make(), narrow, &sheet).packet;
@@ -208,10 +193,6 @@ fn nowrap_role_overflows_instead_of_wrapping() {
 
 #[test]
 fn glyph_runs_carry_per_role_colors() {
-    // Each run is colored by its block / inline role: a heading in
-    // heading_text, body in body_text, a link in link_text, inline code in
-    // code_text. parley segments the paragraph into separate runs at the
-    // brush boundaries, so the link + code sub-runs get their own color.
     let palette = DocumentStyleSheet::default().colors;
     let packet = layout_document(
         &doc(vec![

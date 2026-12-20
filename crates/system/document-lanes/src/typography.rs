@@ -1,17 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Application typography projected onto the existing portable document styles.
 use document_canvas::{DocumentStyleSheet, FontChoice, SizeSpec};
 use crate::reading_style::{ReaderRole as FontRole, ReaderStyles as Typography};
 
-/// Start from the consumer's own baseline on every application/reset. Untouched
-/// roles and properties retain their normal hierarchy, weights and wrapping.
-/// Font discovery and measurement remain the canvas text engine's job; family
-/// lists arrive already resolved by the host, fallback included.
 pub fn document_style_with_typography(
     baseline: &DocumentStyleSheet,
     typography: &Typography,
@@ -66,9 +55,6 @@ pub fn document_style_with_typography(
     Ok(style)
 }
 
-/// Every reading length of `baseline` multiplied by `scale`, leaving authored
-/// intent, source identity, leading ratios, font families and color roles
-/// unchanged.
 fn scaled_document_style(baseline: &DocumentStyleSheet, scale: f32) -> DocumentStyleSheet {
     let scale = if scale.is_finite() { scale.clamp(0.5, 4.0) } else { 1.0 };
     let mut style = baseline.clone();
@@ -88,9 +74,6 @@ fn scaled_document_style(baseline: &DocumentStyleSheet, scale: f32) -> DocumentS
     style
 }
 
-/// Reading controls adjust a projection's logical type and measure. Font
-/// custody and baseline roles survive. Lengths stay logical: the host lays the
-/// document out at its layout size and rasterizes at the window's scale.
 pub fn document_style_for_reading(
     baseline: &DocumentStyleSheet, preferences: crate::ReadingPreferences,
 ) -> DocumentStyleSheet {
@@ -98,7 +81,6 @@ pub fn document_style_for_reading(
     let scaled = scaled_document_style(baseline, ratio);
     let mut style = document_style_with_typography(&scaled, &preferences.styles())
         .expect("validated projection reading preferences");
-    // Gutters do not grow with text size; line length does.
     style.horizontal_padding = baseline.horizontal_padding;
     style.vertical_padding = baseline.vertical_padding;
     style.max_content_width = Some(preferences.width_px());

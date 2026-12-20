@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The curated `logos` pack: built-in injection lexers for the common languages a
-//! note carries.
-//!
-//! Each language is a small [`logos`] token enum compiled into a single DFA, the
-//! fastest pure-Rust lexer and wasm-clean. [`default_pack`] returns an
-//! [`InjectionRegistry`] pre-loaded with the pack; the host adds the precise
-//! hand-lexers (quick-xml, html5ever, rhai) and any mod lexers on top. Growing the
-//! pack is "add a token enum plus one `register` line".
-
 use logos::Logos;
 
 use crate::highlight::{Span, SyntaxKind};
@@ -24,35 +9,23 @@ mod web;
 pub use lua::LuaLexer;
 pub use web::{CssLexer, HtmlLexer};
 
-/// An [`InjectionRegistry`] pre-loaded with the built-in curated pack. The host
-/// extends it with hand-lexers and mod lexers (all the same trait).
 pub fn default_pack() -> InjectionRegistry {
     let mut reg = InjectionRegistry::new();
     reg.register("json", Box::new(JsonLexer));
-    // JSON-LD is JSON syntactically, and so are engram payloads (mere-native /
-    // json-schema / json-ld are all JSON), so the JSON lexer covers them.
     reg.register("json-ld", Box::new(JsonLexer));
     reg.register("jsonld", Box::new(JsonLexer));
     reg.register("toml", Box::new(TomlLexer));
     for label in ["rust", "rs"] {
         reg.register(label, Box::new(ClikeLexer::new(RUST_KEYWORDS)));
     }
-    // JS / rhai / rune are C-family: a coarse logos floor so highlighting never
-    // depends on which execution engine (Nova / Boa / the rhai or rune feature) is
-    // compiled in. A host may override any of these with a precise reuse-lexer.
     for label in ["js", "javascript", "mjs"] {
         reg.register(label, Box::new(ClikeLexer::new(JS_KEYWORDS)));
     }
     reg.register("rhai", Box::new(ClikeLexer::new(RHAI_KEYWORDS)));
     reg.register("rune", Box::new(ClikeLexer::new(RUNE_KEYWORDS)));
-    // Lua (didgeridoo): its own lexer, since didgeridoo is not a dependency to
-    // reuse. `lua-command` is the command lane's Lua.
     for label in ["lua", "lua-command"] {
         reg.register(label, Box::new(LuaLexer));
     }
-    // CSS and HTML: logos floors. cssparser / html5ever are parse-oriented and do
-    // not hand back clean highlight spans, so a coarse DFA is the right tool; a
-    // host may override for precision.
     reg.register("css", Box::new(CssLexer));
     for label in ["html", "htm"] {
         reg.register(label, Box::new(HtmlLexer));
@@ -60,10 +33,6 @@ pub fn default_pack() -> InjectionRegistry {
     reg
 }
 
-// --- JSON ---------------------------------------------------------------------
-
-/// JSON tokens. Whitespace is skipped; anything unrecognized lexes as an error and
-/// is left unstyled.
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
 enum JsonToken {
@@ -84,8 +53,6 @@ enum JsonToken {
     Punct,
 }
 
-/// JSON highlighter (a `logos` DFA): strings, numbers, the `true` / `false` /
-/// `null` literals, and structural punctuation.
 pub struct JsonLexer;
 
 impl InjectionLexer for JsonLexer {
@@ -98,7 +65,6 @@ impl InjectionLexer for JsonLexer {
                 Ok(JsonToken::Str) => SyntaxKind::StringLit,
                 Ok(JsonToken::Number) => SyntaxKind::Number,
                 Ok(JsonToken::Punct) => SyntaxKind::Punctuation,
-                // Unrecognized input: leave it plain rather than mis-coloring.
                 Err(_) => continue,
             };
             spans.push(Span {
@@ -110,14 +76,6 @@ impl InjectionLexer for JsonLexer {
     }
 }
 
-// --- C-family (Rust, Rune, JS-fallback, …) ------------------------------------
-
-/// Tokens shared by the curly-brace C-family. One DFA; the language is the
-/// keyword set [`ClikeLexer`] checks identifiers against, so Rust, Rune, and kin
-/// share this lexer. Coarse on purpose: line and block comments, double- and
-/// single-quoted strings, decimal / hex numbers, identifiers, punctuation. It does
-/// not model raw strings, template literals, or regex literals — a host
-/// reuse-lexer (Boa for JS) covers those where precision matters.
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
 enum ClikeToken {
@@ -126,9 +84,6 @@ enum ClikeToken {
     Comment,
     #[regex(r#""([^"\\]|\\.)*""#)]
     #[regex(r"'([^'\\]|\\.)*'")]
-    // Backtick template literals (JS). Coarse: the whole literal colors as a
-    // string, interpolation included. Harmless for Rust / Rune / rhai (no
-    // backtick strings there).
     #[regex(r"`([^`\\]|\\.)*`")]
     Str,
     #[regex(r"0[xX][0-9a-fA-F_]+")]
@@ -140,17 +95,12 @@ enum ClikeToken {
     Punct,
 }
 
-/// Consume a `/* … */` block comment from the lexer's current position (just past
-/// the opening `/*`) to the closing `*/`, or to end of input if unterminated.
 fn block_comment(lex: &mut logos::Lexer<ClikeToken>) {
     let rest = lex.remainder();
     let len = rest.find("*/").map(|i| i + 2).unwrap_or(rest.len());
     lex.bump(len);
 }
 
-/// A C-family highlighter parameterized by its keyword set. One per language
-/// (`ClikeLexer::new(RUST_KEYWORDS)`): identifiers in the set color as keywords,
-/// the rest stay plain.
 pub struct ClikeLexer {
     keywords: &'static [&'static str],
 }
@@ -174,7 +124,6 @@ impl InjectionLexer for ClikeLexer {
                 Ok(ClikeToken::Ident) if self.keywords.contains(&lex.slice()) => {
                     SyntaxKind::Keyword
                 },
-                // A plain identifier or unrecognized input: leave it unstyled.
                 Ok(ClikeToken::Ident) | Err(_) => continue,
             };
             spans.push(Span {
@@ -186,7 +135,6 @@ impl InjectionLexer for ClikeLexer {
     }
 }
 
-/// Rust keywords (including reserved plus `async` / `await` / `dyn`).
 const RUST_KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
     "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
@@ -194,9 +142,6 @@ const RUST_KEYWORDS: &[&str] = &[
     "unsafe", "use", "where", "while",
 ];
 
-/// JavaScript keywords. The coarse C-family floor: engine-independent, so JS
-/// highlighting does not depend on which VM (Nova / Boa) is compiled in. A host
-/// may override with a precise reuse-lexer (Boa's / Nova's / oxc's) where present.
 const JS_KEYWORDS: &[&str] = &[
     "as",
     "async",
@@ -243,27 +188,18 @@ const JS_KEYWORDS: &[&str] = &[
     "yield",
 ];
 
-/// Rhai keywords. A C-family floor like JS, so rhai highlights even in a build
-/// where the rhai engine itself is feature-gated out.
 const RHAI_KEYWORDS: &[&str] = &[
     "as", "break", "catch", "const", "continue", "do", "else", "false", "fn", "for", "global",
     "if", "import", "in", "let", "loop", "private", "return", "switch", "this", "throw", "true",
     "try", "until", "while", "yield",
 ];
 
-/// Rune keywords (Rust-shaped). Floor lexer; the rune engine need not be present.
 const RUNE_KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "else", "enum", "false", "fn",
     "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "return",
     "select", "self", "static", "struct", "super", "true", "use", "while", "yield",
 ];
 
-// --- TOML ---------------------------------------------------------------------
-
-/// TOML tokens: `#` comments, quoted strings, numbers, the `true` / `false`
-/// literals, bare keys, and structural punctuation. Coarse: table headers and
-/// dotted keys read as bare keys plus punctuation, enough to make a config
-/// legible.
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
 enum TomlToken {
@@ -283,7 +219,6 @@ enum TomlToken {
     Punct,
 }
 
-/// TOML highlighter (a `logos` DFA).
 pub struct TomlLexer;
 
 impl InjectionLexer for TomlLexer {
@@ -297,7 +232,6 @@ impl InjectionLexer for TomlLexer {
                 Ok(TomlToken::Str) => SyntaxKind::StringLit,
                 Ok(TomlToken::Number) => SyntaxKind::Number,
                 Ok(TomlToken::Punct) => SyntaxKind::Punctuation,
-                // Bare keys stay plain.
                 Ok(TomlToken::Key) | Err(_) => continue,
             };
             spans.push(Span {
@@ -322,7 +256,6 @@ mod tests {
         assert!(has(SyntaxKind::Number), "number: {spans:?}");
         assert!(has(SyntaxKind::Keyword), "true/null: {spans:?}");
         assert!(has(SyntaxKind::Punctuation), "braces: {spans:?}");
-        // The string token covers its quotes.
         let s = spans
             .iter()
             .find(|s| s.kind == SyntaxKind::StringLit)
@@ -334,7 +267,7 @@ mod tests {
     fn default_pack_has_json() {
         let reg = default_pack();
         assert!(reg.has("json"));
-        assert!(reg.has("JSON")); // case-insensitive
+        assert!(reg.has("JSON"));
         assert!(!reg.has("python"));
     }
 
@@ -398,8 +331,6 @@ mod tests {
 
     #[test]
     fn js_floor_is_engine_independent() {
-        // JS highlighting must survive whichever VM (Nova / Boa) is compiled in;
-        // the pack ships a coarse C-family floor, no engine required.
         let reg = default_pack();
         let src = "const s = `hi ${x}`; // c\nfunction f() { return 1; }";
         let spans = reg.lex("js", src).unwrap();

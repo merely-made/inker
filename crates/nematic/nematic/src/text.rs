@@ -1,23 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Plain text engine.
-//!
-//! No structure beyond blank-line-separated paragraphs. Soft breaks within
-//! paragraphs are preserved so the reader sees the original line shape.
-
 use inker::{
     Block, DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError,
     EngineInput, InlineSpan,
 };
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.text";
 
-/// Plain text engine.
 pub struct TextEngine;
 
 impl TextEngine {
@@ -25,10 +12,6 @@ impl TextEngine {
         Self
     }
 
-    /// Preserve a plain-text response's line structure. Protocols such as
-    /// finger and Nex commonly use columns, banners, and blank lines as
-    /// content, so paragraph reflow would discard information rather than
-    /// merely change its appearance.
     pub fn render_verbatim(&self, input: &EngineInput) -> EngineDocument {
         let text = input.body.trim_end_matches(['\r', '\n']);
         document(

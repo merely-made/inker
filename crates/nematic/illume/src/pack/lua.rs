@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Lua floor lexer (for piccolo's Lua and Lua note blocks).
-//!
-//! Lua is not C-family: `--` line comments, `--[[ … ]]` block comments, and
-//! `[[ … ]]` long strings. piccolo is not a dependency, so this is a `logos`
-//! lexer rather than a reuse-lexer. Coarse: long-bracket levels (`[==[ … ]==]`)
-//! collapse to the plain `[[ … ]]` form, enough to keep a script legible.
-
 use logos::Logos;
 
 use crate::highlight::{Span, SyntaxKind};
@@ -19,12 +6,8 @@ use crate::injection::InjectionLexer;
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
 enum LuaToken {
-    // `--` opens a comment; the callback consumes a `--[[ … ]]` block (when `[[`
-    // follows) or the rest of the line. One token, so the block form is not lost to
-    // a longer line-comment match.
     #[token("--", lua_comment)]
     Comment,
-    // `[[ … ]]` long string.
     #[token("[[", long_bracket)]
     #[regex(r#""([^"\\]|\\.)*""#)]
     #[regex(r"'([^'\\]|\\.)*'")]
@@ -34,22 +17,16 @@ enum LuaToken {
     Number,
     #[regex(r"[A-Za-z_][A-Za-z0-9_]*")]
     Ident,
-    // Single char (not a `+` run), so the `--` and `[[` tokens, which start with
-    // characters in this class, win on length over a punctuation run.
     #[regex(r"[+\-*/%^#=<>~(){}\[\];:,.]")]
     Punct,
 }
 
-/// Consume a `[[ … ]]` long string from just past the opening `[[` to the closing
-/// `]]`, or to end of input if unterminated.
 fn long_bracket<'s>(lex: &mut logos::Lexer<'s, LuaToken>) {
     let rest = lex.remainder();
     let len = rest.find("]]").map(|i| i + 2).unwrap_or(rest.len());
     lex.bump(len);
 }
 
-/// A `--` comment: a `--[[ … ]]` block when `[[` follows the dashes, else the rest
-/// of the line.
 fn lua_comment<'s>(lex: &mut logos::Lexer<'s, LuaToken>) {
     let rest = lex.remainder();
     if let Some(after) = rest.strip_prefix("[[") {
@@ -66,7 +43,6 @@ const LUA_KEYWORDS: &[&str] = &[
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
-/// Lua highlighter (a `logos` DFA).
 pub struct LuaLexer;
 
 impl InjectionLexer for LuaLexer {

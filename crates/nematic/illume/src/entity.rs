@@ -1,38 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Inline prose-entity highlighting: URLs, `@mentions`, `#tags`, and emails found
-//! amid ordinary text.
-//!
-//! Distinct from [`highlight`](crate::highlight) (djot document structure) and the
-//! injection [`pack`](crate::pack) (whole code languages): the entity pass scans
-//! *any* text for embedded entities and emits their spans, so a host can enrich the
-//! omnibar, comms, labels, or note prose the same way. A `logos` lexer matches the
-//! entity shapes and skips everything between them.
-
 use logos::Logos;
 
 use crate::highlight::{Span, SyntaxKind};
 
-/// The entity shapes matched in prose. Everything between matches is unmatched
-/// (`logos` yields `Err`, which [`entities`] drops).
 #[derive(Logos, Debug, PartialEq)]
 enum Entity {
-    /// A URL with an explicit scheme. Bare-domain linkification is deliberately
-    /// out (too ambiguous in prose); requiring a scheme keeps it false-positive-free.
     #[regex(r"https?://[^\s<>()\[\]]+", priority = 3)]
     Url,
-    /// An email address. Higher priority than [`Entity::Mention`] so `a@b.com`
-    /// lexes as one email rather than a stray mention at the `@`.
     #[regex(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", priority = 3)]
     Email,
-    /// An `@mention`: `@` then a name.
     #[regex(r"@[A-Za-z0-9_][A-Za-z0-9_.-]*")]
     Mention,
-    /// A `#tag`: `#` then a name (a letter first, so `#1` is not a tag).
     #[regex(r"#[A-Za-z][A-Za-z0-9_/-]*")]
     Tag,
 }
@@ -48,10 +25,6 @@ impl Entity {
     }
 }
 
-/// Scan `text` for inline entities (URLs, emails, `@mentions`, `#tags`) and return
-/// their spans in source order. Non-entity text produces no spans. This is the
-/// pass a host runs over the omnibar, comms, or any prose surface; the editor can
-/// layer it over the djot highlight.
 pub fn entities(text: &str) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut lex = Entity::lexer(text);
@@ -109,7 +82,6 @@ mod tests {
 
     #[test]
     fn tag_needs_a_letter_first() {
-        // `#1` (an issue ref) is not a tag; `#todo` is.
         let t = "item #1 and #todo";
         let got = pairs(t);
         assert_eq!(got, vec![(SyntaxKind::Tag, "#todo")], "{got:?}");

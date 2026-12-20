@@ -1,76 +1,33 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Smolweb document palettes: how a gemtext, gopher or feed page is coloured.
-//!
-//! The default is a **per-site palette**: the document's host is hashed into a
-//! hue, and tinct derives the palette from seeds at that hue under the host's
-//! light, dark or high-contrast mode. Each capsule keeps one colour identity
-//! across modes (the Lagrange approach), and its text and links clear tinct's
-//! contrast floors in every mode. Presets override it: a neutral `Plain`,
-//! fixed `Light` and `Dark`, the host application's palette (`App`), or the
-//! host's mode (`System`).
-//!
-//! The lanes' own copy (engine split plan D16, D19): hosts keep Tabard's for
-//! their stylesheets and convert at the edge. Tinct comes from Graphshell's
-//! contract root, which Inker may name.
-
 use tinct::oklch::Oklch;
 use tinct::{Seeds, Srgb, color_to_hex, derive_gated_roles, derive_palette_with};
 
 pub use tinct::ModeProfile;
 
-/// How a smolweb document is coloured.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum SmolwebTheme {
-    /// Default: a palette derived from the site's host under the host's mode,
-    /// so each capsule has its own consistent colour identity (the Lagrange
-    /// approach).
     #[default]
     Site,
-    /// A neutral, un-themed palette.
     Plain,
-    /// A warm fixed light palette.
     Light,
-    /// A fixed dark palette.
     Dark,
-    /// The host application's palette. The host supplies it (e.g. derived from
-    /// its tinct theme seeds), so smolweb pages match the surrounding app chrome.
     App(SmolwebPalette),
-    /// The fixed `Light` or `Dark` palette, whichever the host's mode selects.
     System,
 }
 
-/// A document palette as CSS colour strings (`#rrggbb` or `rgb(…)`). The fixed
-/// themes construct one; a host supplies its own through [`SmolwebTheme::App`]
-/// (e.g. mapped from tinct), the seam that lets smolweb pages match the app
-/// theme.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SmolwebPalette {
-    /// Page background.
     pub bg: String,
-    /// Body text.
     pub fg: String,
-    /// Link colour.
     pub link: String,
-    /// Quote text / border, and other muted accents.
     pub quote: String,
-    /// Preformatted / code-block background.
     pub pre_bg: String,
 }
 
 impl SmolwebPalette {
-    /// The palette for a document at `url` under `theme` in the light mode.
     pub fn for_theme(theme: &SmolwebTheme, url: &str) -> Self {
         Self::for_mode(theme, url, ModeProfile::LIGHT)
     }
 
-    /// The palette for a document at `url` under `theme` in the host's `mode`.
-    /// `url` seeds the per-site palette; `Site` and `System` follow the mode,
-    /// while the fixed and app themes ignore it.
     pub fn for_mode(theme: &SmolwebTheme, url: &str, mode: ModeProfile) -> Self {
         match theme {
             SmolwebTheme::Site => site(url, mode),
@@ -99,10 +56,6 @@ fn fixed(bg: &str, fg: &str, link: &str, quote: &str, pre_bg: &str) -> SmolwebPa
     }
 }
 
-/// Seeds at the capsule's hue: a lightly tinted neutral for the ground and
-/// text, and a saturated primary for links. tinct places the lightness ladder
-/// for the mode and gates the link against both grounds. The page sits on the
-/// surface tier; preformatted blocks take the deeper background tier.
 fn site(url: &str, mode: ModeProfile) -> SmolwebPalette {
     let hue = f64::from(hue_from_host(url)).to_radians();
     let tone = |l, c| Oklch { l, c, h: hue }.to_srgb();
@@ -128,8 +81,6 @@ fn site(url: &str, mode: ModeProfile) -> SmolwebPalette {
     }
 }
 
-/// Hash the URL's host into a hue in `0..360`: djb2 over the host bytes, so a
-/// capsule keeps one identity across its pages.
 fn hue_from_host(url: &str) -> u16 {
     let host = url
         .split_once("://")
@@ -150,11 +101,9 @@ mod tests {
 
     #[test]
     fn site_hue_is_stable_and_host_scoped() {
-        // Same host, different paths -> same palette (one identity per capsule).
         let a = SmolwebPalette::for_theme(&SmolwebTheme::Site, "gemini://example.test/a");
         let b = SmolwebPalette::for_theme(&SmolwebTheme::Site, "gemini://example.test/b/c");
         assert_eq!(a, b);
-        // Different hosts -> different palettes (with overwhelming likelihood).
         let other = SmolwebPalette::for_theme(&SmolwebTheme::Site, "gemini://elsewhere.test/");
         assert_ne!(a, other);
         assert!(

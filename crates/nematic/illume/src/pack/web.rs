@@ -1,24 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! CSS and HTML floor lexers.
-//!
-//! Web table-stakes. These are `logos` floors rather than reuse-lexers over
-//! cssparser / html5ever: those crates are parse-oriented (the CSS cascade, the
-//! HTML tree) and do not hand back clean highlight byte-spans, so a coarse DFA
-//! lexer is both simpler and the right tool, and it stays engine-independent. A
-//! host may still override with a precise reuse-lexer later; the floor is always
-//! present.
-
 use logos::Logos;
 
 use crate::highlight::{Span, SyntaxKind};
 use crate::injection::InjectionLexer;
-
-// --- CSS ----------------------------------------------------------------------
 
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
@@ -32,13 +15,10 @@ enum CssToken {
     HexColor,
     #[regex(r"@[A-Za-z-]+")]
     AtRule,
-    // Digits in the DFA; the callback extends over a trailing unit (px, em, %), so
-    // `10px` is one number with no regex ambiguity against idents.
     #[regex(r"-?[0-9]+(\.[0-9]+)?", css_number)]
     Number,
     #[regex(r"[A-Za-z_][A-Za-z0-9_-]*")]
     Ident,
-    // Single char so `/*` (comment) wins over a `/` punctuation run.
     #[regex(r"[{}:;,()>+~*\[\].#=!/]")]
     Punct,
 }
@@ -49,7 +29,6 @@ fn css_comment<'s>(lex: &mut logos::Lexer<'s, CssToken>) {
     lex.bump(len);
 }
 
-/// Extend a matched number over a trailing unit (`px`, `em`, `%`, …).
 fn css_number<'s>(lex: &mut logos::Lexer<'s, CssToken>) {
     let rest = lex.remainder();
     let unit = rest
@@ -58,9 +37,6 @@ fn css_number<'s>(lex: &mut logos::Lexer<'s, CssToken>) {
     lex.bump(unit);
 }
 
-/// CSS highlighter: `/* */` comments, strings, hex colors, numbers with units,
-/// `@`-rules, and structural punctuation. Selector and property names stay plain
-/// (distinguishing them needs the cascade, which highlighting does not).
 pub struct CssLexer;
 
 impl InjectionLexer for CssLexer {
@@ -85,14 +61,11 @@ impl InjectionLexer for CssLexer {
     }
 }
 
-// --- HTML ---------------------------------------------------------------------
-
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n]+")]
 enum HtmlToken {
     #[token("<!--", html_comment)]
     Comment,
-    // A start or end tag opener with its name: `<div`, `</div`.
     #[regex(r"</?[A-Za-z][A-Za-z0-9:-]*")]
     TagName,
     #[regex(r#""[^"]*""#)]
@@ -100,7 +73,6 @@ enum HtmlToken {
     Str,
     #[regex(r"&[A-Za-z0-9#]+;")]
     Entity,
-    // Attribute names and text words (left plain).
     #[regex(r"[A-Za-z_:][A-Za-z0-9_:.-]*")]
     Ident,
     #[token("<")]
@@ -116,9 +88,6 @@ fn html_comment<'s>(lex: &mut logos::Lexer<'s, HtmlToken>) {
     lex.bump(len);
 }
 
-/// HTML highlighter: `<!-- -->` comments, tag openers (with name), attribute
-/// strings, and `&entities;`. Attribute names and text stay plain. Coarse: it
-/// colors the source legibly without modeling the full grammar.
 pub struct HtmlLexer;
 
 impl InjectionLexer for HtmlLexer {

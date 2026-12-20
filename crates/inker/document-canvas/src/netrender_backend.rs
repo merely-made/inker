@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Netrender backend.
-//!
-//! Thin lowering shim: builds an [`crate::paint_list::InkerPaintList`]
-//! from a [`crate::DocumentRenderPacket`] (plus its font sidecar) and
-//! lowers it to a `netrender::Scene` via the shared `paint_list_render`
-//! translator — the same path genet and any other engine use. All the
-//! document → paint-command logic lives in [`crate::paint_list`]; this
-//! module only exists to feed the result through the renderer-coupled
-//! translator (behind the `netrender` feature).
-
 use netrender::{Scene, SceneOp};
 use paint_list_render::TranslationError;
 
@@ -24,12 +8,6 @@ use crate::paint_list::{paint_list_from_packet, paint_list_from_packet_with_imag
 use crate::style::ColorVocabulary;
 use crate::types::{DecodedImage, DocumentRenderPacket};
 
-/// Build a `netrender::Scene` from a laid-out document.
-///
-/// `fonts` is the [`FontTable`](crate::FontTable) sidecar produced by
-/// [`layout_document`](crate::layout_document); it supplies the real face
-/// bytes parley shaped each run against (so glyphs render against the
-/// face they were shaped with). `colors` supplies the theme primitives.
 pub fn scene_from_packet(
     packet: &DocumentRenderPacket,
     fonts: &FontTable,
@@ -39,7 +17,6 @@ pub fn scene_from_packet(
     paint_list_render::translate_paint_list(&list).map(bounded_text_draws)
 }
 
-/// Build a scene while resolving image blocks against decoded host resources.
 pub fn scene_from_packet_with_images(
     packet: &DocumentRenderPacket,
     fonts: &FontTable,
@@ -50,9 +27,6 @@ pub fn scene_from_packet_with_images(
     paint_list_render::translate_paint_list(&list).map(bounded_text_draws)
 }
 
-// Retained tiles otherwise repeat a whole line's glyph paths in every tile
-// that line crosses. Bounded draws keep that work local at large native text
-// sizes. Glyph positions, shaping, font sidecars and painter order are retained.
 fn bounded_text_draws(mut scene: Scene) -> Scene {
     scene.ops = scene
         .ops
@@ -112,8 +86,6 @@ mod tests {
 
     #[test]
     fn text_lowers_to_glyph_run() {
-        // Parley's real face threads through to the side-table, so text
-        // lowers to a SceneOp::GlyphRun — no resolver, no placeholder rect.
         let scene = scene_for(vec![Block::Paragraph {
             spans: vec![InlineSpan::Text("hello".into())],
         }]);

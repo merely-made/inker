@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djot substrate for knot bodies (design doc §10).
-//!
-//! Demonstrates that djot's *native* constructs replace the CommonMark knot's
-//! fenced-code-as-data hacks (§2.2):
-//!
-//! - a **definition list** (`Term` / `: value`) becomes a [`Block::MetadataRow`]
-//!   — no `metadata-row` fence;
-//! - a **div with a class** (`::: feed-entry`, `::: badge`) becomes the matching
-//!   semantic block, reading typed attributes via `Attributes::get_value` — no
-//!   `feed-entry` code-fence-as-data;
-//! - an **inline link** becomes an [`InlineSpan::Link`]; a djot `rel` attribute
-//!   (`[Topic](mere://node/topic){rel="schema:cites"}`) is captured into the
-//!   link's `predicate` — the statements-over-schema seam that knot→graph
-//!   ingest (§10.5 Phase 4) turns into a kernel `Semantic` edge;
-//! - headings / paragraphs / code blocks map structurally.
-//!
-//! The parser is jotdown and the source is ordinary Djot.
-
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, Engine, EngineDocument,
     EngineError, EngineInput, InlineSpan, inline_text,
@@ -31,16 +7,10 @@ use jotdown::{Container, Event, Parser};
 #[cfg(test)]
 mod tests;
 
-/// Parse a djot knot body into [`Block`]s (blocks only). See
-/// [`parse_djot_knot_body_validated`] for the schema diagnostics.
 pub fn parse_djot_knot_body(body: &str) -> Vec<Block> {
     parse_djot_knot_body_validated(body).0
 }
 
-/// Parse a djot knot body, returning blocks plus schema diagnostics (an unknown
-/// div class, or a recognized div missing a required attribute). The recognized
-/// vocabulary is declared data ([`KNOT_DIV_SCHEMA`]) — the Markdoc lesson
-/// (§10.4): validate against a schema, render the unrecognized generically.
 pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDiagnostic>) {
     let mut out = Vec::new();
     let mut diagnostics = Vec::new();
@@ -49,11 +19,6 @@ pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDi
     let mut code_language: Option<String> = None;
     let mut div: Option<DivCtx> = None;
     let mut dl: Option<DlCtx> = None;
-    // A standalone attribute line (`{title=… url=…}`) is emitted by jotdown as
-    // `Event::Attributes` and applies to the element that follows. Stash it and
-    // fold it into the next div (block attrs) or link (`rel`), so attachment
-    // works whether jotdown folds attrs into the `Start` event or emits them
-    // separately.
     let mut pending = PendingAttrs::default();
 
     let mut directives = crate::native_directives::djot(body).into_iter().peekable();
@@ -143,9 +108,6 @@ pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDi
                     text: inline.take_text(),
                 });
             },
-            // Inline link: capture the destination + the `rel` attribute (the
-            // statements-over-schema predicate). `rel` arrives folded into the
-            // link's `Start` attrs, with a standalone-`Attributes` fallback.
             Event::Start(Container::Link(dst, _), attrs) => {
                 let title = attrs.get_value("title").map(|v| v.to_string());
                 let predicate = attrs
@@ -156,9 +118,6 @@ pub fn parse_djot_knot_body_validated(body: &str) -> (Vec<Block>, Vec<DocumentDi
             },
             Event::End(Container::Link(..)) => inline.end_link(),
             Event::End(Container::Paragraph) => {
-                // A *top-level* paragraph emits a block; a paragraph inside a div
-                // or description-details lets its spans accumulate for that
-                // container's own `End` handler instead.
                 if div.is_none() && dl.is_none() && heading_level.is_none() {
                     let spans = inline.take_spans();
                     if !inline_text(&spans).trim().is_empty() {
@@ -183,12 +142,6 @@ fn text_spans(text: String) -> Vec<InlineSpan> {
     }
 }
 
-/// Accumulates inline events into [`InlineSpan`]s. Most knot inline content is
-/// plain text (one `Text` span), but a djot link becomes an [`InlineSpan::Link`]
-/// carrying its destination and `rel` predicate. Raw-text contexts (div bodies,
-/// definition values, code) recover a flat string via [`Inline::take_text`].
-///
-/// PoC scope: emphasis / strong still flatten to text; links don't nest.
 #[derive(Default)]
 struct Inline {
     spans: Vec<InlineSpan>,
@@ -218,9 +171,6 @@ impl Inline {
         self.buf.push(c);
     }
 
-    /// Flush the pending text run into the active span list — the link body when
-    /// inside a link, else the top level. Routing by *current* link state is why
-    /// every link boundary calls this.
     fn flush_text(&mut self) {
         if self.buf.is_empty() {
             return;
@@ -233,7 +183,6 @@ impl Inline {
     }
 
     fn start_link(&mut self, url: String, title: Option<String>, predicate: Option<String>) {
-        // Links don't nest in PoC scope; close an open one defensively.
         if self.link.is_some() {
             self.end_link();
         }
@@ -258,8 +207,6 @@ impl Inline {
         }
     }
 
-    /// Finish the current run and yield the accumulated spans, leaving the
-    /// accumulator empty.
     fn take_spans(&mut self) -> Vec<InlineSpan> {
         if self.link.is_some() {
             self.end_link();
@@ -268,8 +215,6 @@ impl Inline {
         std::mem::take(&mut self.spans)
     }
 
-    /// Like [`take_spans`](Self::take_spans) but flattened to a plain string, for
-    /// raw-text contexts (div bodies, definition values, code blocks).
     fn take_text(&mut self) -> String {
         inline_text(&self.take_spans())
     }
@@ -318,8 +263,6 @@ impl DivCtx {
             "badge" => Block::Badge {
                 text: content.trim().to_string(),
             },
-            // Unknown div classes degrade to a stored quote rather than being
-            // dropped — the open-tail discipline (recognized core, stored tail).
             _ => Block::Quote {
                 blocks: vec![Block::Paragraph {
                     spans: text_spans(content),
@@ -334,9 +277,6 @@ struct DlCtx {
     term: String,
 }
 
-/// A recognized knot div class and the attributes it requires. The recognized
-/// vocabulary is declared data (the Markdoc lesson, §10.4): the parser validates
-/// divs against this table and renders unrecognized ones generically.
 struct DivClassSpec {
     class: &'static str,
     required: &'static [&'static str],
@@ -361,12 +301,6 @@ fn div_spec(class: &str) -> Option<&'static DivClassSpec> {
     KNOT_DIV_SCHEMA.iter().find(|spec| spec.class == class)
 }
 
-/// Validate a div against [`KNOT_DIV_SCHEMA`]: an unknown class (rendered
-/// generically) or a recognized class missing a required attribute yields one
-/// diagnostic; a well-formed div yields `None`. Required-attribute checking is
-/// limited to the attributes the parser captures (`title` / `url` / `date`);
-/// preserving *unknown* attributes (the rest of the open tail) needs attribute
-/// iteration and is a later phase.
 fn validate_div(ctx: &DivCtx) -> Option<DocumentDiagnostic> {
     let Some(spec) = div_spec(&ctx.class) else {
         return Some(DocumentDiagnostic::UnsupportedConstruct(format!(
@@ -391,7 +325,6 @@ fn validate_div(ctx: &DivCtx) -> Option<DocumentDiagnostic> {
         })
 }
 
-/// Stable engine identifier for native Djot.
 pub const ENGINE_ID: &str = inker::routing::ENGINE_NEMATIC_DJOT;
 
 pub struct DjotKnotEngine;

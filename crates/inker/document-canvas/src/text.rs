@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Inline-span flattening + parley wrapper.
-//!
-//! Two responsibilities:
-//!
-//! 1. **Flatten** a `Vec<inker::InlineSpan>` into a single text buffer plus
-//!    ranged style attributes plus link metadata. parley wants byte ranges
-//!    over a single string; we walk the inline tree to produce them.
-//! 2. **Lay out** the flattened text via parley, emitting our own
-//!    [`GlyphRun`] records (positions in packet-local coordinates) plus
-//!    interaction regions for links.
-
 use std::{borrow::Cow, ops::Range};
 
 use inker::{BlockAlignment, InlineSpan};
@@ -31,7 +14,6 @@ use crate::types::{
     SemanticInteractionId, Size, TextStyle,
 };
 
-/// Block-level base style for a text block (heading vs body vs code etc.).
 #[derive(Clone, Debug)]
 pub struct TextBaseStyle {
     pub font_size: f32,
@@ -40,17 +22,9 @@ pub struct TextBaseStyle {
     pub italic: bool,
     pub monospace: bool,
     pub line_height_ratio: f32,
-    /// Premultiplied RGBA (0..=1) for the block's text. Inline links + code
-    /// override it per-run inside [`layout_text_block`].
     pub color: [f32; 4],
-    /// Whether the block wraps to the available width (`Wrap`) or lays out on
-    /// its natural width and overflows for the host to scroll (`NoWrap`, e.g.
-    /// code blocks).
     pub wrap: WrapPolicy,
-    /// Alignment carried by the source block, resolved in the shared layout
-    /// rather than by a consumer-specific renderer.
     pub alignment: BlockAlignment,
-    /// Host-selected source-presentation policy.
     pub source_presentation: SourcePresentation,
 }
 
@@ -71,14 +45,6 @@ impl Default for TextBaseStyle {
     }
 }
 
-/// Flatten a span tree into a single text string plus ranged styles plus
-/// link annotations. Returned ranges are byte offsets into the text string.
-///
-/// `adornment` + `base_scheme` drive the per-link prefix glyph (the `⇒` / `→`
-/// scheme arrows), and `in_page_adornment` does the same for in-page links:
-/// when adornment applies, the prefix is prepended to the link's display
-/// text, styled as part of the link and covered by its byte range (so it
-/// colors + hit-tests as the link).
 pub fn flatten_inline(
     spans: &[InlineSpan],
     adornment: &LinkAdornment,
@@ -100,7 +66,6 @@ pub fn flatten_inline(
     out
 }
 
-/// The network and in-page link adornments, carried together down the span tree.
 #[derive(Clone, Copy)]
 struct Adornments<'a> {
     link: &'a LinkAdornment,
@@ -110,27 +75,15 @@ struct Adornments<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct Flattened {
     pub text: String,
-    /// Per-span style ranges (byte offsets). May overlap if you nest
-    /// emphasis-in-strong; later ranges win in the parley range stack
-    /// (parley merges them additively per-property).
     pub styles: Vec<(Range<usize>, InlineStyle)>,
-    /// Link annotations. The range covers the rendered hit text, including a
-    /// visual scheme-arrow prefix; `accessible_label` keeps only the
-    /// author-lowered link text.
     pub links: Vec<LinkAnnotation>,
-    /// Submission annotations. Byte range of the label + mutation target.
     pub submissions: Vec<(Range<usize>, String)>,
 }
 
-/// One flattened link's visual range and retained semantic text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkAnnotation {
-    /// Byte range of the rendered link hit region, including decoration.
     pub range: Range<usize>,
-    /// [`InteractionKind::Link`] or [`InteractionKind::InPage`]; both take a
-    /// link identity.
     pub kind: InteractionKind,
-    /// The author-lowered link text, excluding decorative adornment.
     pub accessible_label: String,
 }
 
@@ -207,7 +160,6 @@ fn flatten_into(
                     block: target.block,
                     fragment: target.fragment.clone(),
                 },
-                // A same-document reference is in-protocol, like a relative link.
                 adornments.in_page.prefix_for("#", base_scheme),
                 inner,
                 inherited,
@@ -225,7 +177,6 @@ fn flatten_into(
     }
 }
 
-/// A link's optional adornment prefix and label, styled and ranged as one link.
 fn flatten_link(
     kind: InteractionKind,
     prefix: Option<&str>,
@@ -253,25 +204,20 @@ fn flatten_link(
     }
 }
 
-/// Per-block layout output.
 #[derive(Clone, Debug)]
 pub struct LaidOutText {
-    /// Rendered text and measured cluster geometry, independent of glyph IDs.
     pub searchable: SearchableText,
     pub glyph_runs: Vec<GlyphRun>,
     pub total_size: Size,
     pub interactions: Vec<InteractionRegion>,
 }
 
-/// Text retained for selection/find. Byte ranges name the exact flattened
-/// buffer passed to Parley, including inline style boundaries and soft wraps.
 #[derive(Clone, Debug, Default)]
 pub struct SearchableText {
     pub text: String,
     pub clusters: Vec<(Range<usize>, Rect)>,
 }
 
-/// Owns parley contexts so consumers don't recreate them per call.
 pub struct LayoutEnvironment {
     pub font_cx: FontContext,
     pub layout_cx: LayoutContext<InlineStyle>,
@@ -291,13 +237,6 @@ impl LayoutEnvironment {
         Self::default()
     }
 
-    /// Build a `LayoutEnvironment` with a font resolver pre-registered
-    /// against parley's font context. Layout-time text shaping then sees
-    /// whatever fonts the resolver provides. The render side no longer
-    /// consults the resolver: glyph runs carry parley's actually-shaped
-    /// face (a [`FontFaceId`](crate::FontFaceId) into the font sidecar),
-    /// so the bytes downstream renders come from the same face parley
-    /// shaped against.
     pub fn with_resolver<R: crate::font::FontResolver>(resolver: &R) -> Self {
         let mut env = Self::default();
         resolver.register_with_parley(&mut env.font_cx);
@@ -305,15 +244,12 @@ impl LayoutEnvironment {
     }
 }
 
-/// Invalid explicit generic binding. No system/global fallback is installed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GenericFontError {
     InvalidGeneric,
     InvalidFont,
 }
 
-/// Register the complete host generic ledger in a caller-owned layout context.
-/// The caller admits the ledger only after all entries validate successfully.
 pub fn register_generic_fonts(
     env: &mut LayoutEnvironment,
     fonts: &[(String, Vec<u8>)],
@@ -321,9 +257,6 @@ pub fn register_generic_fonts(
     if fonts.is_empty() {
         return Ok(0);
     }
-    // Validate the whole batch in an isolated context before touching any
-    // caller-owned generic mapping. An invalid late entry cannot admit an
-    // earlier entry from the same batch.
     let mut validation = LayoutEnvironment::new();
     register_generic_fonts_inner(&mut validation, fonts)?;
     register_generic_fonts_inner(env, fonts)
@@ -364,9 +297,6 @@ fn register_generic_fonts_inner(
     Ok(count)
 }
 
-/// Lay out a single text block via parley. `origin` is the block's
-/// top-left in packet-local coordinates; emitted glyph runs and
-/// interaction regions are translated into that frame.
 pub fn layout_text_block(
     env: &mut LayoutEnvironment,
     flattened: &Flattened,
@@ -399,9 +329,6 @@ fn rgb(color: [u8; 3]) -> [f32; 4] {
     ]
 }
 
-/// Retain a friendly requested-family label for a glyph run. Inline code
-/// uses generic monospace; a configured block code family retains its request.
-/// Rendering uses the actual shaped face from the separate font sidecar.
 fn family_label_from_brush(brush: InlineStyle, base: &TextBaseStyle) -> String {
     if (brush.monospace && !base.monospace)
         || (base.monospace && matches!(base.font_family.as_str(), "" | "system-ui" | "monospace"))

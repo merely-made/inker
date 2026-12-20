@@ -1,12 +1,5 @@
-//! Permission and HTTP authentication requests.
-
 use super::*;
 
-/// A Permissions API descriptor in engine-neutral web-platform terms.
-///
-/// Chromium-only values are not allowed to become shared enum variants. A
-/// producer which cannot project a request precisely uses `Other` and keeps
-/// the stable standard or implementation name it received.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum PermissionDescriptor {
@@ -26,7 +19,6 @@ pub enum PermissionDescriptor {
     Other(String),
 }
 
-/// The three states exposed by the Permissions API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum PermissionState {
     Prompt,
@@ -34,10 +26,6 @@ pub enum PermissionState {
     Denied,
 }
 
-/// One answer to a pending permission request.
-///
-/// `Dismiss` returns the request to `Prompt` and is deliberately distinct
-/// from a retained denial.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PermissionAnswer {
     Grant,
@@ -52,19 +40,13 @@ pub struct PermissionRequest {
     pub descriptors: Vec<PermissionDescriptor>,
 }
 
-/// RFC 9110 protection-space data. It identifies credential lookup without
-/// carrying a username or password.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct HttpProtectionSpace {
-    /// URL whose request provoked the challenge.
     pub origin_url: String,
     pub host: String,
     pub port: u16,
     pub realm: Option<String>,
-    /// Authentication scheme token, normalized to ASCII lowercase.
     pub scheme: String,
-    /// `None` when the engine cannot distinguish origin and proxy
-    /// challenges. Such requests require a fresh, one-use host answer.
     #[serde(default)]
     pub is_proxy: Option<bool>,
 }
@@ -75,9 +57,6 @@ pub struct HttpAuthenticationChallenge {
     pub protection_space: HttpProtectionSpace,
 }
 
-/// A credential-provider result. Deliberately neither serializable nor
-/// printable: secrets may cross the answer call but cannot enter events,
-/// facets, traces, or persisted registries through a derive.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpCredentials {
     pub username: String,

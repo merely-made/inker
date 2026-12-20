@@ -1,5 +1,3 @@
-//! Block-level Markdown and Gemini writers.
-
 use super::*;
 
 impl Block {
@@ -64,8 +62,6 @@ impl Block {
                     let mut first = true;
                     for block in item {
                         if first {
-                            // Render the first block inline with the marker
-                            // by trimming the leading newline-pair it produces.
                             let mut piece = String::new();
                             block.write_markdown(&mut piece, 0);
                             out.push_str(piece.trim_end());
@@ -182,16 +178,11 @@ impl Block {
                 out.push('\n');
             },
             Self::Paragraph { spans } => {
-                // A link-only paragraph (e.g. a parsed `=>` line, or a bare
-                // link on its own line) IS the link line — emitting its text
-                // first would double it.
                 let text = inline_text(spans);
                 if !text.is_empty() && !is_link_only(spans) && !is_submit_only(spans) {
                     out.push_str(&text);
                     out.push('\n');
                 }
-                // Surface inline links as separate gemtext link lines after
-                // the paragraph text.
                 let mut links = Vec::new();
                 for span in spans {
                     collect_link_targets(span, &mut links);

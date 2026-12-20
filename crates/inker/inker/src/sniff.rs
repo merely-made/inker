@@ -1,31 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Content-type sniffing.
-//!
-//! When a transport delivers bytes without an authoritative MIME label
-//! — file://, gopher item type-1, finger replies, drag-and-drop, knot
-//! files on disk — the inker needs a best-effort guess so [`crate::routing`]
-//! can pick an engine.
-//!
-//! [`sniff_content_type`] does cheap byte-prefix and small-window
-//! heuristics only. It never reads past the head of the buffer it is
-//! given; callers that want a sniff over a streaming source should pass
-//! the first 1–8 KiB.
-//!
-//! Returns `None` when nothing matches. Callers should fall back to
-//! whatever scheme- or extension-based hint they already have.
-
 const SNIFF_WINDOW: usize = 1024;
 
-/// Guess a MIME type from the first bytes of a payload.
-///
-/// Returns a static string suitable for the
-/// [`crate::routing::EngineRouteRequest::content_type`] slot, or `None`
-/// if no signature matches.
 pub fn sniff_content_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.is_empty() {
         return None;
@@ -84,22 +58,14 @@ fn sniff_text(bytes: &[u8]) -> Option<&'static str> {
     let head = head_window(bytes);
     let trimmed = trim_leading_ws(strip_bom(head));
 
-    // Gemtext: leading `=>` link line, `# ` heading, `* ` list item, or
-    // `> ` quote — same as markdown for some, but `=>` is a strong
-    // gemtext-only marker.
     if trimmed.starts_with(b"=> ") || trimmed.starts_with(b"=>\t") {
         return Some("text/gemini");
     }
 
-    // Markdown: ATX heading, fenced code, setext underline, or list
-    // markers in the first few lines. Conservative — only fire on
-    // strong markers to avoid claiming arbitrary text.
     if has_markdown_marker(trimmed) {
         return Some("text/markdown");
     }
 
-    // Fallback: looks like text (no NUL bytes in the sniff window) →
-    // text/plain. Anything else stays unknown.
     if !head.contains(&0) {
         Some("text/plain")
     } else {
@@ -132,8 +98,6 @@ fn starts_with_after_bom_and_ws(bytes: &[u8], needle: &[u8]) -> bool {
 }
 
 fn has_atom_or_rss_root(trimmed: &[u8]) -> bool {
-    // Cheap substring scan within the sniff window — Atom/RSS feeds
-    // often have an XML decl or comments before the root element.
     let s = std::str::from_utf8(trimmed).unwrap_or("");
     s.contains("<feed") || s.contains("<rss") || s.contains("<rdf:RDF")
 }
@@ -152,7 +116,6 @@ fn has_markdown_marker(trimmed: &[u8]) -> bool {
         {
             return true;
         }
-        // Setext heading underline on line 2+: ===… or ---…
         if i > 0
             && (l.starts_with("===") || l.starts_with("---"))
             && l.chars().all(|c| c == l.chars().next().unwrap())
@@ -227,9 +190,6 @@ mod tests {
     #[test]
     fn atom_feed_is_detected_inside_xml() {
         let atom = b"<?xml version=\"1.0\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"/>";
-        // XML decl wins as a more general label — acceptable: routing
-        // can still dispatch on application/xml. But we prefer feed
-        // when the root is feed-shaped within the window.
         let got = sniff_content_type(atom).unwrap();
         assert!(
             got == "application/atom+xml" || got == "application/xml",
@@ -287,12 +247,8 @@ mod tests {
 
     #[test]
     fn sniff_window_does_not_read_past_bound() {
-        // Construct a buffer whose marker is past the sniff window —
-        // should not be detected.
         let mut buf = vec![b' '; SNIFF_WINDOW + 64];
         buf.extend_from_slice(b"<html/>");
-        // All-whitespace prefix → trim_leading_ws gets to end of head
-        // window with no marker → returns text/plain (no NULs).
         assert_eq!(sniff_content_type(&buf), Some("text/plain"));
     }
 }

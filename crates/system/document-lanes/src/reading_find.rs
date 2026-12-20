@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Find over the exact flattened text and Parley cluster geometry presented by
-//! document-canvas. Inline runs and soft wraps do not create search boundaries.
 use document_canvas::{Rect, text::SearchableText};
 use inker::{
     DocumentFindDirection, DocumentFindMatch, DocumentFindQuery, DocumentFindReveal,
@@ -117,7 +109,6 @@ impl ReadingFind {
                 }
             }
         }
-        // Highlights precede glyphs; the caller then prepends the paper.
         scene.ops.splice(0..0, marks.ops);
     }
 }
@@ -132,9 +123,6 @@ fn occurrences(text: &str, query: &DocumentFindQuery) -> Vec<std::ops::Range<usi
             .map(|(start, value)| start..start + value.len())
             .collect();
     }
-    // Unicode lowercase may change byte length (İ, capital sharp S). Keep a
-    // map to original scalar boundaries rather than slicing source by the
-    // folded byte offsets. This is literal lowercase matching, not a regex.
     let mut folded = String::new();
     let mut map = Vec::new();
     for (start, ch) in text.char_indices() {
@@ -147,9 +135,6 @@ fn occurrences(text: &str, query: &DocumentFindQuery) -> Vec<std::ops::Range<usi
             ));
         }
     }
-    // Use the same scalar transform for both sides. Whole-string lowercase
-    // applies contextual rules (for example Greek final sigma) that would
-    // otherwise make an uppercase query fail to match the identical source.
     let needle: String = query.text.chars().flat_map(char::to_lowercase).collect();
     folded
         .match_indices(&needle)

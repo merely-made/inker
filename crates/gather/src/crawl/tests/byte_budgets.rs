@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -38,7 +32,7 @@ fn response_and_total_bytes_bound_adapter_and_reject_oversized_results() {
     );
     assert_eq!(requests[1].max_bytes, 6);
     assert_eq!(summary.stop, CrawlStop::TotalByteBudget);
-    assert_eq!(summary.received_bytes, 11); // reports the deliberately broken adapter
+    assert_eq!(summary.received_bytes, 11);
 }
 
 #[test]

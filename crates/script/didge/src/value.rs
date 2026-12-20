@@ -1,34 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Lua behind genet's value-level script contract.
-//!
-//! [`LuaValueEngine`] implements [`ValueEngine`]: neutral [`ScriptValue`]s in
-//! and out, host functions over them, and evaluation under a [`Budget`]. It is
-//! what replaced `script-rhai`'s `RhaiValueEngine` (Lua plan, L6).
-//!
-//! ## Sandbox
-//!
-//! Each [`eval`](ValueEngine::eval) builds a fresh Lua state from the stored
-//! globals and host functions, so a rule cannot leak a binding into the next
-//! and the engine stays `Send`. The state loads `base`, `math`, `string` and
-//! `table` only: no `io` and no `coroutine`. Rules use Lua's own maths,
-//! `math.sin(x)` and `x ^ y`: didgeridoo computes both with libm, so a rule
-//! gives the same bits natively and on wasm32. `math` has no `random`,
-//! because didgeridoo is built with that feature off.
-//!
-//! ## Values
-//!
-//! A missing fact is `nil` and reads as [`ScriptValue::Unit`]. A table crosses
-//! as a list when its keys are exactly `1..=n` (and when empty), as a map when
-//! every key is a string, and is refused otherwise. A `Unit` in a list is
-//! refused, since `nil` would end the list; in a map it leaves the key out.
-//!
-//! The string limit is the host's: [`LuaValueEngine::with_max_string_bytes`].
-
 use std::collections::BTreeMap;
 
 use didgeridoo::{
@@ -39,30 +8,21 @@ use script_engine_api::{Budget, HostFunction, ScriptValue, ValueEngine, ValueErr
 
 use crate::{DEFAULT_MAX_HEAP_BYTES, DEFAULT_MAX_STRING_BYTES, DriveError, DriveLimits, drive};
 
-/// Nesting deeper than this does not cross the boundary, either way.
 const MAX_DEPTH: usize = 64;
 
-/// Values read out of a script in one conversion, shared tables counted each
-/// time they are met, so a table that holds itself twice per level cannot
-/// make the copy outrun the fuel.
 const MAX_NODES: usize = 1 << 20;
 
-/// The name compiled chunks carry in error messages.
 const CHUNK_NAME: &str = "lua rule";
 
-/// Put before the source to read it as a value, on the same line so error
-/// line numbers stay the author's.
 const RETURN_PREFIX: &str = "return ";
 
 const UNIT_IN_LIST: &str = "a unit in a list has no Lua form: nil would end the list";
 
-/// Names that parse as identifiers but cannot be written as a variable.
 const RESERVED: [&str; 22] = [
     "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
-/// A Lua-backed [`ValueEngine`] whose maths is the same bits on every target.
 pub struct LuaValueEngine {
     globals: BTreeMap<String, ScriptValue>,
     functions: BTreeMap<String, (usize, HostFunction)>,
@@ -80,29 +40,24 @@ impl LuaValueEngine {
         }
     }
 
-    /// The longest string, in bytes, a rule may build.
     pub fn max_string_bytes(&self) -> usize {
         self.max_string_bytes
     }
 
-    /// Replace the string limit with the host's own.
     pub fn with_max_string_bytes(mut self, bytes: usize) -> Self {
         self.max_string_bytes = bytes;
         self
     }
 
-    /// The most memory, in bytes, a rule's state may hold.
     pub fn max_heap_bytes(&self) -> usize {
         self.max_heap_bytes
     }
 
-    /// Replace the heap ceiling with the host's own.
     pub fn with_max_heap_bytes(mut self, bytes: usize) -> Self {
         self.max_heap_bytes = bytes;
         self
     }
 
-    /// A state with the sandbox's libraries, the globals and the host functions.
     fn state(&self) -> Result<Lua, ValueError> {
         let mut lua = Lua::empty();
         lua.enter(|ctx| {
@@ -147,7 +102,6 @@ fn identifier(name: &str) -> Result<(), ValueError> {
     }
 }
 
-/// Refuse at set time what would be refused when the value is built.
 fn check(value: &ScriptValue, depth: usize) -> Result<(), ValueError> {
     if depth > MAX_DEPTH {
         return Err(ValueError::Value("nested too deeply".into()));
@@ -263,7 +217,6 @@ fn from_table<'gc>(
         .iter()
         .all(|(key, _)| matches!(key, Value::Integer(_)))
     {
-        // Keys 1..=n with no gap: n distinct keys all inside that range.
         let mut slots: Vec<Option<ScriptValue>> = vec![None; pairs.len()];
         for (key, item) in pairs {
             let Value::Integer(key) = key else {
@@ -296,8 +249,6 @@ fn from_table<'gc>(
     }
 }
 
-/// Run host function `name` on the call's arguments. The arguments are copied
-/// out, never borrowed, so the caller's tables are untouched.
 fn call_host<'gc>(
     ctx: Context<'gc>,
     mut stack: Stack<'gc, '_>,
@@ -321,8 +272,6 @@ fn call_host<'gc>(
     Ok(CallbackReturn::Return)
 }
 
-/// The host's own [`ValueError`] when one was carried through Lua, else the
-/// script's error in Lua's words.
 fn script_error(error: Error<'_>) -> ValueError {
     match &error {
         Error::Runtime(carried) => carried
@@ -333,8 +282,6 @@ fn script_error(error: Error<'_>) -> ValueError {
     }
 }
 
-/// Drive `executor` under `limits`. Out of fuel is [`ValueError::Budget`]; past
-/// the heap ceiling is [`ValueError::Heap`].
 fn run(lua: &mut Lua, executor: &StashedExecutor, limits: DriveLimits) -> Result<(), ValueError> {
     drive(lua, executor, limits).map(drop).map_err(|e| match e {
         DriveError::OutOfFuel { .. } => ValueError::Budget,
@@ -363,7 +310,6 @@ impl ValueEngine for LuaValueEngine {
         function: HostFunction,
     ) -> Result<(), ValueError> {
         identifier(name)?;
-        // A global and a function share Lua's one namespace.
         if self.functions.contains_key(name) || self.globals.contains_key(name) {
             return Err(ValueError::Host(format!("`{name}` is already registered")));
         }
@@ -374,14 +320,11 @@ impl ValueEngine for LuaValueEngine {
     fn eval(&mut self, source: &str, budget: Budget) -> Result<ScriptValue, ValueError> {
         let limit = match budget {
             Budget::Unbounded => None,
-            // An empty budget runs nothing.
             Budget::Steps(0) => return Err(ValueError::Budget),
             Budget::Steps(steps) => Some(steps),
         };
         let mut lua = self.state()?;
         let executor = lua.enter(|ctx| {
-            // A bare value first, as Lua's own prompt does; otherwise the
-            // source as written, whose compile error is the one reported.
             let as_value = format!("{RETURN_PREFIX}{source}");
             let closure = match Closure::load(ctx, Some(CHUNK_NAME), as_value.as_bytes()) {
                 Ok(closure) => closure,
@@ -397,8 +340,6 @@ impl ValueEngine for LuaValueEngine {
         run(&mut lua, &executor, limits)?;
         lua.enter(|ctx| {
             let result = ctx.fetch(&executor).take_result::<Value>(ctx);
-            // A main chunk that yields leaves the executor suspended, not
-            // finished; that is a script error, not a result.
             match result.map_err(|e| ValueError::Script(e.to_string()))? {
                 Ok(value) => from_value(value, 0, &mut 0),
                 Err(error) => Err(script_error(error)),

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::super::{
     Block, BlockAlignment, BlockPresentation, DocumentProvenance, DocumentTrustState,
     EngineDocument, InlinePresentation, InlineSpan,
@@ -95,10 +89,6 @@ fn to_gemini_renders_metadata_row_as_label_value() {
     }]);
     assert_eq!(document.to_gemini(), "Login: alice\n");
 }
-
-// -----------------------------------------------------------------
-// to_knot frontmatter round-trip
-// -----------------------------------------------------------------
 
 fn ctx() -> crate::GophermapContext {
     crate::GophermapContext {
@@ -201,8 +191,6 @@ fn to_text_flattens_structure_readably() {
     assert!(text.contains("2. second\n"));
     assert!(text.contains("> quoted"));
 }
-
-// ── html.rs (HTML body-fragment exporter) ───────────────────────────────────
 
 #[test]
 fn to_html_renders_structure_with_inline_markup() {
@@ -382,8 +370,6 @@ fn presented_source_facts_survive_html_and_plain_fallbacks() {
 
 #[test]
 fn in_page_links_export_as_label_text_only() {
-    // Plan decision 9: no href, no `=>`, no menu entry until hosts give
-    // in-page targets ids.
     let document = doc(vec![
         Block::Heading {
             level: 1,

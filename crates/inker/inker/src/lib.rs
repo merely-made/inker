@@ -1,70 +1,25 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # Inker
-//!
-//! Modular engine/renderer controller for the
-//! [`mere`](https://crates.io/crates/mere) browser — selects and orchestrates
-//! content engines (Wry system webview, Genet,
-//! [`nematic`](https://crates.io/crates/nematic) smolweb, file/media viewers).
-//!
-//! In the printing-press metaphor that organizes Mere's architecture, the
-//! Inker pairs each engine to its content and applies the engine's "ink" to
-//! the [`platen`](https://crates.io/crates/platen) press. Routing URI schemes
-//! to engines, lifecycle management, and engine-output piping all live here.
-//! The contracts an engine implements to be hosted (session traits, the
-//! accessibility projection, capabilities, page capture, the engine-id
-//! namespace) are `document-session-api`, re-exported here.
-//! The engine flip (re-presenting one address through another engine with
-//! the session carried across) lives in [`flip`]; `design_docs/verso_docs/`
-//! is its charter.
-//!
-//! ## Status
-//!
-//! Pre-1.0. This 0.0.x release reserves the crate name and documents intent;
-//! implementation is in progress within the
-//! [Mere workspace](https://crates.io/crates/mere).
-
 #![doc(html_root_url = "https://docs.rs/inker/0.0.1")]
 
-// The engine-facing contract half lives in `document-session-api` (platform
-// boundary plan, P1) and is re-exported here module for module, so every
-// `inker::` path a consumer wrote still resolves.
 pub use document_session_api::{a11y, capabilities, page_capture, session_engine};
 
-/// Host-neutral engine routing contracts.
 pub mod routing;
 
-/// Portable document model — what engines produce.
 pub mod document;
 
-/// Engine trait and registry.
 pub mod engine;
 
-/// The declaration of a presentation: what it presents, how it reaches the
-/// screen, what it accepts back and which operations it exposes.
 pub mod presentation;
 
-/// Surface-engine traits and registry — parallel dispatch path for
-/// long-lived, frame-streaming engines (e.g. `scrying.web`).
 pub mod surface_engine;
 
-/// Shared engine-neutral control protocol and retained-session adapter.
 pub use webcue;
 pub mod cue;
 pub mod cue_browser;
 
-/// Content-type sniffing for unlabelled byte streams.
 pub mod sniff;
 
-/// The engine flip — carry a session between engines (was `verso-tile`).
 pub mod flip;
 
-/// Statement extraction — the pure walk collecting knot `rel` links. The
-/// graph-side apply lives in mere's `linked-data` crate (kernel-free split).
 pub mod statements;
 
 pub use a11y::{
@@ -125,8 +80,6 @@ pub use surface_engine::{
     WebRequestId, WebSurface, WebSurfaceCapabilities, WebSurfaceEvent,
 };
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";

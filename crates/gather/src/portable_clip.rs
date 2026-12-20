@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Source-neutral selected-content intake and bounded, locally resolved export.
-//! Caller approval remains separate from byte availability. No source URL is
-//! fetched and no graph/session authority is manufactured by these helpers.
-
 use eidetic::clip_profile::{
     ClipAnchorV1, ClipPartV1, ClipSourceV1, PortableClipV1, RetainedClipV1,
 };
@@ -18,7 +8,6 @@ use eidetic::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// Budgets are supplied by the owning application, not silently chosen here.
 #[derive(Clone, Copy, Debug)]
 pub struct ClipLimits {
     pub max_parts: usize,
@@ -35,7 +24,6 @@ pub struct PartInput {
     pub dependencies: Vec<String>,
 }
 
-/// Host provenance is evidence, not an admission or disclosure grant.
 pub struct CaptureContext {
     pub source: ClipSourceV1,
     pub capture_id: String,
@@ -99,9 +87,6 @@ fn check_record(clip: &PortableClipV1, limits: ClipLimits) -> Result<()> {
     Ok(())
 }
 
-/// Retain selected material and available private backing using existing typed
-/// storage/sealing. Inputs are checked before writing. A storage failure can
-/// leave immutable payloads; no graph admission or atomicity is claimed.
 #[allow(clippy::too_many_arguments)]
 pub async fn retain_clip(
     store: &mut dyn Store,
@@ -134,7 +119,6 @@ pub async fn retain_clip(
             return Err(invalid("clip input exceeds budget or repeats a part"));
         }
     }
-    // A selected part cannot secretly require private backing.
     let selected_names: HashSet<_> = selected.iter().map(|p| p.name.as_str()).collect();
     if selected.iter().any(|p| {
         p.dependencies
@@ -158,7 +142,6 @@ pub async fn retain_clip(
     }
     eidetic::clip_profile::bootstrap_clip_schemas(store).await?;
     for input in selected.into_iter().chain(backing) {
-        // OpaqueBlob uses a raw byte serializer and the existing manifest path.
         deposit(
             store,
             sealer,
@@ -170,8 +153,6 @@ pub async fn retain_clip(
     deposit(store, sealer, &retained, context).await
 }
 
-// Reuse identical objects without rewriting another custody/sealing manifest.
-// A schema collision or unavailable existing object is a refusal, not repair.
 async fn deposit<T: TypedPayload>(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -217,8 +198,6 @@ fn input_part(input: &PartInput) -> ClipPartV1 {
     }
 }
 
-/// Caller-approved selection of declared parts; closure never walks the source
-/// graph, external URLs or the retained record's private-backing inventory.
 pub async fn export_selected_clip(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -287,7 +266,6 @@ pub async fn export_selected_clip(
         if bytes.len() as u64 != manifest.byte_size || total > limits.max_bytes {
             return Err(invalid("part byte size or budget mismatch"));
         }
-        // Custody manifests, private provenance and seal markers stay local.
         payloads.push(ClipPayloadV1 {
             id: part.manifest,
             bytes,
@@ -300,9 +278,6 @@ pub async fn export_selected_clip(
     })
 }
 
-/// Verify the complete envelope before any writes, then deposit immutable
-/// material. The application still admits the logical clip into its graph and
-/// chooses custody. Store failures can leave verified immutable payloads.
 pub async fn import_clip_package(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -359,8 +334,6 @@ pub async fn import_clip_package(
     deposit(store, sealer, &retained, context).await
 }
 
-/// Lower a native Knot selection export. Native labels are source facts with
-/// unknown taggers, not newly asserted personal tags.
 pub async fn retain_knot_export(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -466,8 +439,6 @@ pub async fn retain_knot_export(
     .await
 }
 
-/// Lower the native note/body export. A voice body requires supplied bytes;
-/// the referenced recording is not a required dependency of that body.
 pub async fn retain_redshank_export(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,

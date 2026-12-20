@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The bit receipt for Lua rules (Lua plan, L2): the rule of script-rhai's
-//! `tests/support/rule_bits.rs`, in Lua, with the same inputs, the same hash
-//! and the same arithmetic in the same order. Rhai's recorded hash is the
-//! target; the element-by-element comparison with the Rhai engine left with
-//! script-rhai (L6). The Lua rule uses Lua's own `math` and `^` (D17), which
-//! didgeridoo computes with libm.
-
 use script_didge::LuaValueEngine;
 use script_engine_api::{Budget, ScriptValue, ValueEngine, ValueError};
 
 const COUNT: usize = 10_000;
-/// Recorded by the Rhai engine (`script-rhai/tests/support/rule_bits.rs`, retired
-/// in L6) and matched element by element until then.
 const EXPECTED_HASH: &str = "028dc38fdcbf650d";
 const BUDGET: Budget = Budget::Steps(200_000_000);
 
@@ -33,7 +18,6 @@ end
 return out
 "#;
 
-/// Deterministic node positions in [-500, 500), from a fixed LCG.
 fn inputs(n: usize) -> (Vec<f64>, Vec<f64>) {
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;
     let mut next = || {
@@ -47,7 +31,6 @@ fn inputs(n: usize) -> (Vec<f64>, Vec<f64>) {
     (xs, ys)
 }
 
-/// FNV-1a over the float bit patterns.
 fn fnv(values: &[f64]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for value in values {
@@ -93,7 +76,6 @@ fn the_rule_hashes_to_the_recorded_bits() {
     assert_eq!(hash_hex(&run_lua(COUNT).unwrap()), EXPECTED_HASH);
 }
 
-/// The hash must be able to move: one ulp in one result changes it.
 #[test]
 fn the_hash_sees_a_single_ulp() {
     let mut values = run_lua(COUNT).unwrap();

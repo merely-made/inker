@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An explicitly started HTTP source adapter for Fleece gathering.
-//!
-//! General engine/graph traversal lives in [`crate::traversal`]. This module
-//! adds web-specific admission, robots and politeness to a supplied fetch seam.
-//! It never observes ordinary browsing or starts itself on navigation.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
@@ -32,9 +20,6 @@ use robots::RobotsRules;
 pub mod session;
 mod sitemap;
 
-/// Harvest links from an already supplied HTML response. Extraction returns raw
-/// links; this adapter resolves them and the frontier applies admission policy.
-/// Other content types are left to their own source adapters.
 pub fn enqueue_fetched_html_links(
     frontier: &mut Frontier,
     page_url: &str,
@@ -63,9 +48,6 @@ pub enum CrawlRequestKind {
     Page,
 }
 
-/// Exactly one transport attempt. The adapter must enforce `max_bytes` while
-/// reading, identify with [`CRAWLER_UA`], and perform no hidden redirects/retries.
-/// Requests for a redirect target require fresh admission and budget accounting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CrawlRequest {
     pub url: String,
@@ -73,8 +55,6 @@ pub struct CrawlRequest {
     pub kind: CrawlRequestKind,
 }
 
-/// Raw bytes already received on a failed operation still consume the byte
-/// budget. An absent robots file is distinguished from an unreachable service.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CrawlFetchError {
     NotFound {
@@ -102,8 +82,6 @@ impl CrawlFetchError {
 pub type CrawlFetchFuture = Pin<Box<dyn Future<Output = Result<Fetched, CrawlFetchError>> + Send>>;
 pub type CrawlFetch = Arc<dyn Fn(CrawlRequest) -> CrawlFetchFuture + Send + Sync>;
 
-/// A supplied response processor can emit any caller-owned gathered-content
-/// type. Destination IDs and mutation authority stay with the host that binds them.
 pub type CrawlProcess<T> = Arc<dyn Fn(&mut Frontier, &str, u32, &Fetched) -> Vec<T> + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,8 +108,6 @@ pub struct CrawlSummary {
     pub examined: usize,
     pub requests: usize,
     pub received_bytes: usize,
-    /// False when an in-flight operation was dropped before returning byte
-    /// evidence. In that case `received_bytes` is a known lower bound.
     pub received_bytes_complete: bool,
     pub failed_requests: usize,
     pub robots_skipped: usize,
@@ -159,8 +135,6 @@ pub enum CrawlUpdate<T> {
     Done { summary: CrawlSummary },
 }
 
-/// Each command has its own cancellation token and receipt correlation. Starting
-/// a replacement crawl can stop the old one without misrouting its late output.
 pub enum CrawlCommand {
     Start {
         run_id: u64,
@@ -209,10 +183,6 @@ pub fn spawn_crawl<T: Send + 'static>(
     })
 }
 
-/// Drive one finite web acquisition. Robots, optional sitemap, page failures and
-/// their response bytes all consume the same limits. A robots transport failure
-/// denies that origin; an explicitly absent file permits it. The adapter returns
-/// raw bytes as the accounting authority, independently of decoded text.
 pub async fn run_crawl<F, Fut, P, T>(
     seed: &str,
     policy: CrawlPolicy,
@@ -236,7 +206,6 @@ where
     }
     let mut frontier = Frontier::new(seed, policy);
     let mut last_host_fetch = HashMap::new();
-    // None records a failed, unreachable robots file and denies that origin.
     let mut robots: HashMap<String, Option<RobotsRules>> = HashMap::new();
     let mut sitemap_checked = false;
 
@@ -270,7 +239,6 @@ where
             robots.insert(origin.clone(), rules);
         }
         let rules = &robots[&origin];
-        // Sitemap acquisition obeys the same origin policy and request limits.
         if policy.seed_sitemap && !sitemap_checked {
             sitemap_checked = true;
             if let Some(sitemap) = sitemap_url(seed) {
@@ -420,9 +388,6 @@ where
             CrawlStop::ResponseByteLimit { url, cap, received }
         });
     }
-    // A completed operation may itself observe cancellation, including a ready
-    // failed response at the end of the frontier. Its bytes remain accounted and
-    // complete; cancellation still owns the terminal stop reason.
     if cancelled() {
         return Err(CrawlStop::Cancelled);
     }
@@ -434,8 +399,6 @@ enum AwaitStop {
     Timeout,
 }
 
-/// Poll cancellation during I/O without requiring the adapter's future to know
-/// about a Fleece actor. Dropping that future is the adapter's abort boundary.
 async fn await_request<Fut: Future>(
     mut future: Pin<&mut Fut>,
     timeout: Duration,
@@ -489,7 +452,6 @@ async fn polite_wait(
     Ok(())
 }
 
-/// Host-visible progress shared by generic gathering and optional graph binding.
 #[derive(Clone, Debug, Default)]
 pub struct CrawlProgress {
     pub fetched: usize,

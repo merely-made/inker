@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// The document layouter supplies a distinct `link_identity_base` for each
-/// lowered text block. The public one-block helper above starts at one for
-/// callers that do not have document-level allocation.
 pub(crate) fn layout_text_block_with_link_identity_base(
     env: &mut LayoutEnvironment,
     flattened: &Flattened,
@@ -27,10 +18,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
         env.layout_cx
             .ranged_builder(&mut env.font_cx, &flattened.text, display_scale, quantize);
 
-    // Block-level defaults: font family, size, line height, weight, style.
-    // A code role may request a concrete face/fallback stack. Preserve the
-    // old bare monospace switch for callers using the default body family,
-    // while allowing an explicit code family to reach Parley's matcher.
     let body_family =
         if base.monospace && matches!(base.font_family.as_str(), "" | "system-ui" | "monospace") {
             FontFamily::from(GenericFamily::Monospace)
@@ -46,11 +33,8 @@ pub(crate) fn layout_text_block_with_link_identity_base(
     if base.italic {
         builder.push_default(StyleProperty::FontStyle(parley::FontStyle::Italic));
     }
-    // Brush default — parley needs a default brush even if we don't paint.
     builder.push_default(StyleProperty::Brush(InlineStyle::NORMAL));
 
-    // Per-range styling: walk the flattened ranges and push only the
-    // attributes each range adds beyond the block-level base.
     for (range, style) in &flattened.styles {
         if style.bold && !base.bold {
             builder.push(
@@ -67,16 +51,10 @@ pub(crate) fn layout_text_block_with_link_identity_base(
         if style.monospace && !base.monospace {
             builder.push(FontFamily::from(GenericFamily::Monospace), range.clone());
         }
-        // Links don't have an explicit visual style here; the
-        // InteractionRegion carries the URL. A future slice could push an
-        // Underline + colored brush for the link range.
         builder.push(StyleProperty::Brush(*style), range.clone());
     }
 
     let mut layout = builder.build(&flattened.text);
-    // `NoWrap` roles (e.g. code blocks) lay out on their natural width and
-    // overflow horizontally for the host to scroll; `Wrap` constrains to the
-    // available content width. Explicit line breaks are kept either way.
     let wrap_width = match base.wrap {
         WrapPolicy::Wrap => Some(available_width),
         WrapPolicy::NoWrap => None,
@@ -89,9 +67,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
     };
     layout.align(alignment, AlignmentOptions::default());
 
-    // Walk lines, accumulating Y positions ourselves (parley gives us
-    // baseline + line_height per line; the line's top is baseline minus
-    // the metrics ascent, which we approximate via cumulative line height).
     let mut glyph_runs: Vec<GlyphRun> = Vec::new();
     let mut interactions: Vec<InteractionRegion> = Vec::new();
     let mut line_top_y = 0.0_f32;
@@ -137,10 +112,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
 
             let run_origin = Point::new(origin.x + advance_x, origin.y + line_top_y);
 
-            // Source the face from parley's actual choice (after any
-            // fallback), not from the requested attrs — the glyph ids
-            // above index into *this* face. `font_attrs` below is the
-            // *requested* family/weight/style, kept only for a11y/debug.
             let font_face = fonts.intern(run.font());
 
             let attrs = run.font_attrs();
@@ -151,10 +122,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
                 TextStyle::Normal
             };
 
-            // Per-run color by brush role: links and inline code carry their
-            // own token colors; everything else paints in the block's base
-            // color. parley already segments runs at brush boundaries, so a
-            // link / inline-code span is its own run here.
             let brush = parley_run.style().brush;
             let source_colors = matches!(base.source_presentation, SourcePresentation::Respect);
             let run_color = if source_colors && brush.foreground.is_some() {
@@ -182,8 +149,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
             });
         }
 
-        // Typed interaction regions: walk the line's text range, intersect
-        // with each annotation, emit a rect for the matched segment.
         let line_text_range = line.text_range();
         let typed = flattened
             .links
@@ -227,9 +192,6 @@ pub(crate) fn layout_text_block_with_link_identity_base(
                     continue;
                 }
                 let advance_x = parley_run.offset();
-                // v1 approximation: if any portion of this run is in the
-                // link range, include the whole run's advance. A future
-                // slice can do per-cluster geometry.
                 min_x = min_x.min(advance_x);
                 let run_advance: f32 = parley_run.positioned_glyphs().map(|g| g.advance).sum();
                 max_x = max_x.max(advance_x + run_advance);

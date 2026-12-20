@@ -1,35 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Gemtext engine — Gemini's `text/gemini` content type.
-//!
-//! Line-oriented format. Each line's prefix decides its block type; lines
-//! without a prefix accumulate into a paragraph until interrupted.
-//!
-//! - `# `, `## `, `### ` → headings (levels 1–3)
-//! - `=> URL [whitespace] [text]` → link line
-//! - `* ` → list item (consecutive items merge into one list)
-//! - `> ` → quote line (consecutive lines merge into one quote)
-//! - ` ``` ` (fence) toggles a preformatted block; an alt-text after the
-//!   opening fence is captured as the block's language hint
-//! - blank lines flush the current paragraph but leave list/quote runs intact
-//!   if the next non-blank line continues them
-//!
-//! References: <https://gemini.circumlunar.space/docs/specification.html>.
-
 use errand::parse::gemtext::{GemLine, parse as parse_gemtext};
 use inker::{
     Block, DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError,
     EngineInput, InlineSpan,
 };
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.gemtext";
 
-/// Gemtext engine.
 pub struct GemtextEngine;
 
 impl GemtextEngine {
@@ -50,8 +26,6 @@ impl Engine for GemtextEngine {
     }
 
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
-        // errand owns the gemtext grammar (line-level AST); nematic owns only the
-        // grouping into the `Block` model (paragraph runs, list/quote merging).
         let lines = parse_gemtext(&input.body);
         let (blocks, title) = Lowering::run(&lines);
 
@@ -62,7 +36,6 @@ impl Engine for GemtextEngine {
                 .content_type
                 .clone()
                 .unwrap_or_else(|| "text/gemini".to_string()),
-            // Gemtext has no in-band language declaration.
             lang: None,
             provenance: DocumentProvenance::for_engine(self.engine_id(), &input.address),
             trust: DocumentTrustState::Unknown,
@@ -73,9 +46,6 @@ impl Engine for GemtextEngine {
     }
 }
 
-/// Lowers a gemtext [`GemLine`] stream into `Block`s, grouping consecutive
-/// text lines into a paragraph, `* ` items into one list, and `> ` lines into one
-/// quote — the model decisions errand's line-level parser deliberately leaves open.
 #[derive(Default)]
 pub(crate) struct Lowering {
     blocks: Vec<Block>,
@@ -149,8 +119,6 @@ impl Lowering {
                 }
             },
             GemLine::Blank => {
-                // Blank lines flush paragraphs but keep list/quote runs alive across
-                // single blank separators (gemtext readers commonly accept this).
                 if matches!(self.pending, Pending::Paragraph(_)) {
                     self.flush_pending();
                 }
@@ -159,7 +127,6 @@ impl Lowering {
     }
 
     fn push_heading(&mut self, level: u8, text: &str) {
-        // The parser already trimmed the heading text.
         if level == 1 && self.title.is_none() && !text.is_empty() {
             self.title = Some(text.to_string());
         }
@@ -227,8 +194,6 @@ impl Lowering {
     }
 }
 
-/// Join lines into paragraph spans, separated by a soft break (matching gemtext's
-/// "wrapped text lines are one paragraph" reading).
 fn join_soft(lines: Vec<String>) -> Vec<InlineSpan> {
     let mut spans = Vec::with_capacity(lines.len() * 2);
     let mut first = true;

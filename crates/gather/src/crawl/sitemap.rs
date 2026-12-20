@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sitemap seed sourcing for the crawl frontier.
-//!
-//! A site's `sitemap.xml` is the canonical, polite list of its pages — the way to
-//! crawl a site comprehensively rather than only what the seed page happens to link.
-//! This is a dependency-free `<loc>` scan (not a full XML parse): both `<urlset>`
-//! (page lists) and `<sitemapindex>` (child-sitemap lists) carry their entries in
-//! `<loc>` elements, so pulling every `<loc>` payload covers both. Recursing a
-//! `<sitemapindex>` into its child sitemaps is a follow-on; today a child-sitemap URL
-//! is simply enqueued like any page (it returns no `<a>` links, so it contributes
-//! nothing and does not expand the crawl).
-
-/// Extract the http(s) URLs from a sitemap.xml's `<loc>` elements, in document order.
-/// Trims whitespace; skips non-http(s) and malformed entries.
 pub fn parse_sitemap(xml: &str) -> Vec<String> {
     let mut urls = Vec::new();
     let mut rest = xml;
@@ -53,8 +34,6 @@ mod tests {
 
     #[test]
     fn handles_a_sitemapindex_the_same_way() {
-        // A sitemapindex's <loc>s are child sitemaps; we still pull them (recursion is
-        // a follow-on).
         let xml = "<sitemapindex><sitemap><loc>https://s.test/sitemap-1.xml</loc></sitemap></sitemapindex>";
         assert_eq!(parse_sitemap(xml), vec!["https://s.test/sitemap-1.xml"]);
     }

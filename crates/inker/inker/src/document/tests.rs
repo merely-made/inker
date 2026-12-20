@@ -62,9 +62,6 @@ fn outgoing_links_walks_feed_entry_urls() {
 
 #[test]
 fn outgoing_links_skips_image_sources() {
-    // Links are destinations; an image source is a subresource of this
-    // document, fetched through `DocumentSession::subresources`. The
-    // anchor beside the image is the only outgoing link here.
     let document = doc(vec![
         Block::Image {
             url: "https://img.test/diagram.png".into(),

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-neutral clipping of selected and engine-generated content.
-
 use image::ImageEncoder;
 use inker::{
     Block, EngineDocument, EngineInput, EngineRegistry, EngineRoutePolicy, EngineRouteRequest,
@@ -196,8 +188,6 @@ pub fn fragment_from_body(
     }
 }
 
-/// Build a host-neutral semantic clip when a retained document lane exposes
-/// selected or document text rather than raw response bytes.
 pub fn fragment_from_text(
     source_url: impl Into<String>,
     title: Option<String>,
@@ -285,8 +275,6 @@ fn document_text(content_type: Option<&str>, body: &str) -> String {
     body.to_string()
 }
 
-/// Semantic blocks of the clip, including its optional visual.
-/// The receiving authoring or graph adapter chooses the destination format.
 pub fn fragment_blocks(fragment: &ClipFragment) -> Vec<Block> {
     if let Some(source_blocks) = &fragment.blocks {
         let mut blocks = Vec::new();
@@ -411,8 +399,6 @@ fn append_block_text(block: &Block, out: &mut String) {
                 push_text(out, &inker::inline_text(&row.label));
             }
         },
-        // A kind this extractor does not know yet leaves a named marker
-        // rather than vanishing from the clip's text.
         other => push_text(out, &format!("[unsupported block: {}]", other.kind_name())),
     }
 }
@@ -487,8 +473,6 @@ fn collect_block_links(block: &Block, links: &mut Vec<String>) {
         | Block::Rule
         | Block::MetadataRow { .. }
         | Block::Badge { .. } => {},
-        // No links to take from a kind this extractor does not know yet; its
-        // text keeps a named marker (see `append_block_text`).
         _ => {},
     }
 }

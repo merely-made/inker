@@ -1,34 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Titan engine — render side of Titan (`titan://`), the write/upload
-//! companion to Gemini (<https://transjovian.org/titan>).
-//!
-//! Titan is an *upload* protocol: the client sends a body (with a size +
-//! MIME token) to a capsule, and the server answers with an ordinary
-//! Gemini response — almost always a redirect (`30`/`31`) to the newly
-//! written resource. There is therefore no "Titan document" of its own to
-//! render; what an engine sees is the server's Gemini response body, which
-//! is gemtext-shaped. This engine delegates that body to
-//! [`crate::GemtextEngine`] and re-tags provenance as `nematic.titan`.
-//!
-//! Building and sending the upload belongs to the transport/request layer,
-//! not to this portable render engine. Trust defaults to `Unknown`.
-
 use inker::{
     DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError, EngineInput,
 };
 
 use crate::GemtextEngine;
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.titan";
 
-/// Titan response-body engine — wraps gemtext with titan provenance and a
-/// note that upload/request construction is out of this engine's scope.
 pub struct TitanEngine {
     gemtext: GemtextEngine,
 }

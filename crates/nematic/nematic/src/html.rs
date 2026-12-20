@@ -1,26 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reader-mode HTML fragment engine.
-//!
-//! html5ever, through `genet-static-dom`, performs the standards-correct parse.
-//! This module then lowers only a passive semantic subset into Inker blocks.
-//! Scriptable elements, frames, forms, styling authority, event handlers, and
-//! active URL schemes never reach the portable document model.
-
 use genet_static_dom::{StaticDocument, StaticNodeId, StaticNodeKind};
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, Engine, EngineDocument,
     EngineError, EngineInput, InlineSpan, TableAlignment, inline_text,
 };
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.html-fragment";
 
-/// A pure HTML-to-semantic-block lowering.
 pub struct HtmlFragmentEngine;
 
 impl HtmlFragmentEngine {

@@ -1,24 +1,16 @@
 [package]
 rust-version = "1.97.1"
 name = "nematic"
-# Own version line (not workspace): published crate, 0.0.1 name-claim bumped to
-# 0.1.0 on first publish from this repo (inker-adoption plan, 2026-07-09).
 version = "0.1.1"
 edition.workspace = true
 authors = ["Mark AB (markik)"]
-# Not workspace: this crate is ours, not Servo-derived, so it keeps the founding
-# license rather than inheriting genet's MPL-2.0.
 license = "MPL-2.0"
-# Landed in mere 2026-09-03 (platform boundary plan, P3). Inherited now:
-# mere's workspace repository is this crate's home, where genet's pointed
-# at upstream servo, which is why these lines were spelled out before.
 repository.workspace = true
 description = "Portable smolweb rendering engine — Gemini, Gopher, Markdown, Djot, and feeds, lowered to the inker document model."
 documentation = "https://docs.rs/nematic"
 readme = "README.md"
 keywords = ["smolweb", "gemini", "gopher", "rendering", "engine"]
 categories = ["web-programming", "rendering"]
-# Override genet's workspace-wide publish = false: nematic is a published crate.
 publish = true
 
 [lib]
@@ -30,23 +22,14 @@ html-fragment = ["dep:genet-static-dom"]
 
 [dependencies]
 inker = { workspace = true }
-# A relative path into genet's `components/` before this crate landed in mere
-# on 2026-09-03; now the root workspace's genet.git pin, like the rest.
 genet-static-dom = { workspace = true, optional = true }
-# Smolweb parsers: the portable per-format ASTs the engines below lower into
-# `DocumentBlock`. The parse layer (gemtext/gopher/nex/feed) lives in errand
-# (transport + parse, one smolweb crate — a workspace sibling since the
-# 2026-07-10 adoption); nematic owns only the AST -> block lowering.
 errand = { workspace = true }
 pulldown-cmark = { version = "0.13", default-features = false }
-# Djot pull-parser for the native Djot reader.
 jotdown = "0.10"
-# Resolves a feed entry's relative links against its article URL.
 url = "2.5"
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
-# `test = true` runs the example's embedded round-trip tests under `cargo test`.
 [[example]]
 name = "knot-render"
 test = true

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Builder<'_> {
@@ -16,10 +10,6 @@ impl Builder<'_> {
         )
     }
 
-    /// Take the first stop not yet given to a node that matches `wanted` and
-    /// lies inside `within`. Blocks do not overlap, so a block cannot take
-    /// another block's stop, and stops arrive in document order, so a
-    /// block's links come out in reading order.
     pub(super) fn take(&mut self, within: Rect, wanted: impl Fn(&Focus) -> bool) -> Option<Stop> {
         let index = (0..self.stops.len()).find(|&index| {
             !self.consumed[index]
@@ -32,7 +22,6 @@ impl Builder<'_> {
         Some(self.stops[index].clone())
     }
 
-    /// The next link (`submit == false`) or submission inside `within`.
     pub(super) fn next_stop(&mut self, within: Rect, submit: bool) -> Option<Stop> {
         self.take(within, |focus| match focus {
             Focus::Submit(..) => submit,
@@ -41,7 +30,6 @@ impl Builder<'_> {
         })
     }
 
-    /// The collapsible-heading stop inside `within`, and whether it is open.
     pub(super) fn fold_stop(&mut self, within: Rect) -> Option<(Stop, bool)> {
         let (focus, regions) = self.take(within, |focus| matches!(focus, Focus::Fold(_)))?;
         let layout = self.doc.layout.as_ref()?;
@@ -52,8 +40,6 @@ impl Builder<'_> {
         Some(((focus, regions), open))
     }
 
-    /// Every remaining link or submission inside `within`, for blocks whose
-    /// links are not spans (feed entries, metadata).
     pub(super) fn stops_within(&mut self, within: Rect) -> Vec<Stop> {
         let mut out = Vec::new();
         while let Some(stop) = self.take(within, |focus| !matches!(focus, Focus::Fold(_))) {
@@ -124,9 +110,6 @@ impl Builder<'_> {
         id
     }
 
-    /// A block whose content is inline spans: one named node when it is all
-    /// text, otherwise its text runs and stops as children in reading order,
-    /// so no link is read twice.
     pub(super) fn inline_block(
         &mut self,
         role: DocumentA11yRole,
@@ -154,8 +137,6 @@ impl Builder<'_> {
                     Piece::Stop { submit, label } => {
                         match self.next_stop(rendered.bounds, submit) {
                             Some(stop) => self.stop_node(id, stop, Some(label), None),
-                            // No laid-out region (an empty label): read it
-                            // as text rather than steal the next block's.
                             None => self.text_node(id, &path, position, label, bounds),
                         }
                     },
@@ -178,7 +159,6 @@ impl Builder<'_> {
         id
     }
 
-    /// A container node over child blocks found under `rendered`'s group.
     pub(super) fn container(
         &mut self,
         role: DocumentA11yRole,
@@ -220,8 +200,6 @@ impl Builder<'_> {
         id
     }
 
-    /// A leaf whose text is not spans (feed rows, metadata, code): one text
-    /// node, with any links laid out inside it as children.
     pub(super) fn text_block(
         &mut self,
         role: DocumentA11yRole,
@@ -313,8 +291,6 @@ impl Builder<'_> {
                 id
             },
             Block::Rule => return None,
-            // A blank line (Micron lowers each one to an empty block) is
-            // space, not something to stop on.
             Block::CodeBlock { text, .. } | Block::Preformatted { text }
                 if text.trim().is_empty() =>
             {
@@ -431,10 +407,6 @@ impl Builder<'_> {
         id
     }
 
-    /// A typed menu, one row per line. Each row names its kind ("Directory",
-    /// "Search"), and a row with a target is its link, so a reader hears the
-    /// row once. Rows take their own line's box when the laid-out lines
-    /// match the rows one to one.
     pub(super) fn menu(
         &mut self,
         rows: &[MenuRow],
@@ -504,8 +476,6 @@ impl Builder<'_> {
         id
     }
 
-    /// A table, header row first, its cells taking the laid-out cell boxes
-    /// in row-major order.
     pub(super) fn table(
         &mut self,
         header: &[Vec<InlineSpan>],

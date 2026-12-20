@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
 fn link_identity_after_a_closed_fold_matches_the_open_layout() {
-    // No committed fixture has a link after a fold.
     let doc = micron(
         "identity.mu",
         "`[Before`:/page/before.mu]\n`->Fold\n`[Inside`:/page/inside.mu] and `[In page`#after]\n`t\n| `[Head`:/page/head.mu] |\n| --- |\n| `[Cell`:/page/cell.mu] |\n`t\n>After\n`[After link`:/page/after.mu]\n",
@@ -28,7 +21,6 @@ fn link_identity_after_a_closed_fold_matches_the_open_layout() {
     );
     assert_eq!(identity(&FoldState::default()), identity(&all_open(&doc)));
 
-    // Every block kind that reserves identities, inside one closed fold.
     let link = |url: &str| InlineSpan::Link {
         url: url.into(),
         title: None,

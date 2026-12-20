@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Source-bound Djot div parsing and opening-declaration edits.
-//!
-//! This is a pure, wasm-safe source utility. It knows no domain rules and
-//! never reformats a div body or grants declarations evaluation authority.
-
 use jotdown::{Container, Event, Parser};
 use std::{collections::BTreeMap, ops::Range};
 
-/// A source-bound div. Ranges include its attribute/opening and closing fences;
-/// the body range excludes them. Nested members keep their own source ranges.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Div {
     pub range: Range<usize>,
@@ -21,7 +9,6 @@ pub struct Div {
     pub children: Vec<Div>,
 }
 
-/// Source structure, independent of domain rules or the current presentation.
 pub fn divs(source: &str) -> Vec<Div> {
     let mut roots = Vec::new();
     let mut stack: Vec<Div> = Vec::new();
@@ -71,12 +58,6 @@ pub fn divs(source: &str) -> Vec<Div> {
     roots
 }
 
-/// Replace one div's complete attribute declaration while preserving every
-/// other source byte. `target` must be an exact node returned by [`divs`] for
-/// `source`; this keeps a caller from using a stale range to edit unrelated
-/// text. Existing declarations are replaced in place. When a div has no
-/// declaration, a prefixed attribute line is inserted immediately before its
-/// opening fence, which also works inside block quotes and lists.
 pub fn update_opening(
     source: &str,
     target: &Div,
@@ -126,17 +107,10 @@ pub fn update_opening(
     let line_prefix = &fence_line[..fence_offset];
     let (attribute_prefix, fence_prefix) = list_prefixes(line_prefix);
 
-    // Use jotdown's token range for the actual attribute event. Searching for
-    // braces in source is unsafe because valid quoted values (for example a
-    // JSON attribute) can contain both braces and escaped quotes.
     let declaration_range = Parser::new(source)
         .into_offset_iter()
         .find_map(|(event, range)| match event {
             Event::Attributes(_) if range.start == target.range.start => Some((range, false)),
-            // In block quotes and lists jotdown can fold a standalone
-            // declaration into the following div's Start event. Its offset
-            // starts at the declaration token, while `target.range.start`
-            // keeps the same token offset.
             Event::Start(Container::Div { .. }, attrs)
                 if range.start == target.range.start
                     && range.start < fence_line_start
@@ -179,7 +153,6 @@ pub fn update_opening(
     Ok(updated)
 }
 
-/// Validate a complete single-line Djot attribute map before source mutation.
 pub fn validate_attributes(attributes: &BTreeMap<String, String>) -> Result<(), String> {
     for (key, value) in attributes {
         if key.is_empty()
@@ -194,9 +167,6 @@ pub fn validate_attributes(attributes: &BTreeMap<String, String>) -> Result<(), 
     Ok(())
 }
 
-/// Turn a list item's marker into a same-width continuation indentation for
-/// the opening fence. The attribute line retains the original marker, keeping
-/// the div inside that list item rather than starting a sibling item.
 fn list_prefixes(prefix: &str) -> (String, String) {
     let quote_end = prefix
         .rfind('>')
@@ -232,7 +202,6 @@ fn list_prefixes(prefix: &str) -> (String, String) {
     (prefix.to_owned(), continuation)
 }
 
-/// Wrap authored source without parsing or reformatting its contents.
 pub fn wrap(attributes: &BTreeMap<String, String>, body: &str) -> String {
     let fence = ":".repeat(
         body.lines()

@@ -1,7 +1,4 @@
-# Cargo build artifacts (`.cargo/config.toml` puts the build dir under it too).
 target/
 **/.cargo/local/
 **/.cargo/config.local.toml
-# No Cargo.lock is tracked (engine split D139); what cargo resolved rides on each
-# commit as a git note: `house resolved show <commit>`.
 Cargo.lock

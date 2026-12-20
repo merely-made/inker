@@ -1,10 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Inker's platform browser bindings on the shared surface protocol. Native
-//! frame conversion is supplied by the engine/host pair that owns its handles;
-//! this layer never promotes borrowed handles into owned shared frames.
 use crate::{
     KeyboardEvent, KeyboardModifiers, MouseButton, MouseEvent, MouseEventKind, NavigationEvent,
     PhysicalPosition, SurfaceProducer, WebSurfaceEvent,
@@ -12,8 +5,6 @@ use crate::{
 use std::{collections::VecDeque, time::Duration};
 use webcue::*;
 
-/// The engine/host binding must return a non-blocking, move-owned frame with
-/// this stamp. It retains the native resource and synchronization until import.
 pub type FrameReader =
     Box<dyn FnMut(&mut dyn SurfaceProducer, FrameStamp) -> Result<Option<Frame>>>;
 pub struct BrowserSurface {
@@ -30,8 +21,6 @@ pub struct BrowserSurface {
 fn backend(e: impl std::fmt::Display) -> Error {
     Error::Backend(e.to_string())
 }
-// Older producers still get Cue's own visibility and physical viewport
-// handling. A real supplier failure is different from an absent native hook.
 fn native_hint(result: std::result::Result<(), crate::SurfaceError>) -> Result<()> {
     match result {
         Ok(()) | Err(crate::SurfaceError::Unsupported(_)) => Ok(()),
@@ -70,9 +59,6 @@ impl BrowserSurface {
             })))?;
         Self::new_with_report(producer, scope, viewport, report, frames)
     }
-    /// Bind a concrete producer with its complete, effective capability report.
-    /// The report describes this installed control/frame binding, including
-    /// refusals that the older platform vocabulary cannot name independently.
     pub fn new_with_report(
         mut producer: Box<dyn SurfaceProducer>,
         scope: Scope,
@@ -129,21 +115,16 @@ impl BrowserSurface {
             turn: None,
         })
     }
-    /// Install the concrete engine's bounded UI/process turn. It runs through
-    /// `Surface::advance` even when frame acquisition is hidden or suspended.
     pub fn with_engine_turn(mut self, turn: impl FnMut(Duration) -> Result<()> + 'static) -> Self {
         self.turn = Some(Box::new(turn));
         self
     }
-    /// Advanced browser/native embedding extensions retain their original owner.
-    /// The host must not independently drain their event queue.
     pub fn platform(&self) -> &(dyn SurfaceProducer + 'static) {
         self.producer.as_ref()
     }
     pub fn viewport(&self) -> Viewport {
         self.viewport
     }
-    /// Latest shared observation, without a second platform event drain.
     pub fn text_input_state(&self) -> Option<&TextInputState> {
         self.protocol.text_input_state()
     }
@@ -180,8 +161,6 @@ impl BrowserSurface {
             .map_err(backend)
     }
     fn drain_callbacks(&mut self) -> Result<bool> {
-        // Reserve before consuming a callback. A full mailbox leaves it with
-        // its producer, preserving supplier order instead of dropping events.
         for _ in 0..64 {
             self.protocol.ensure_observations(2)?;
             let event = self
@@ -454,8 +433,6 @@ impl Surface for BrowserSurface {
     }
     fn advance(&mut self, now: Duration) -> Result<()> {
         self.protocol.ensure_live()?;
-        // Preserve callback order within a bounded batch, but do not let a
-        // continuously busy page starve host navigation or stop dispatch.
         self.drain_callbacks()?;
         if let Some((key, command)) = self.commands.pop_front() {
             let result = self.execute(command);

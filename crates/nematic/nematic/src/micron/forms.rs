@@ -1,27 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Ephemeral Micron field state. Parsing, editing and preparation perform no IO.
-//!
-//! Hosts bind this state to a document identity and address, resolve native
-//! targets, and require an explicit submission action. The source check here
-//! cannot establish destination authority or cancel a host's network request.
 use super::syntax::{self, FieldKind, LineKind, LinkEffect, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FormLimits {
-    /// UTF-8 source bytes accepted before syntax parsing.
     pub max_source_bytes: usize,
-    /// Maximum field declarations, submit actions, and submitted map entries.
     pub max_fields: usize,
-    /// UTF-8 bytes in an individual edited, initial, or fixed value.
     pub max_value_bytes: usize,
-    /// Sum of submitted UTF-8 key/value bytes. The transport must separately
-    /// enforce its complete encoded envelope and link packet limits.
     pub max_submission_bytes: usize,
 }
 
@@ -310,8 +294,6 @@ impl FormState {
         };
         let mut unsupported_controls = false;
         for line in syntax::parse(source).lines {
-            // Table bodies are not exposed as parsed fields yet. Never silently
-            // submit only the fields outside them, or outside a dynamic partial.
             if let LineKind::Table { body, .. } = &line.kind {
                 unsupported_controls |= body.contains("`<") || body.contains("`[");
             }
@@ -458,8 +440,6 @@ impl FormState {
             if !matches!(group[0].kind, FieldKind::Text { .. })
                 && !group.iter().any(|field| field.checked)
             {
-                // Stock NomadNet omits unchecked groups, including an initially
-                // unselected radio group. Empty text fields remain present.
                 continue;
             }
             let value = match &group[0].kind {

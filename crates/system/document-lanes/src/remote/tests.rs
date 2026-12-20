@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use std::time::{Duration, Instant};
 
 use genet_host_api::{
@@ -11,10 +7,6 @@ use genet_host_api::{
 use super::HttpResourceHost;
 use crate::RemoteFetcher;
 
-/// http(s) loading flows through the netfetcher engine end to end: an offline
-/// mock server serves a body, and `RemoteFetcher` (with the `netfetch` branch)
-/// fetches its bytes -- the same path `pelt --engine static https://…` takes,
-/// proven without a live network.
 #[test]
 fn local_fetcher_gets_http_bytes_via_netfetcher() {
     let mut server = mockito::Server::new();
@@ -36,8 +28,6 @@ fn local_fetcher_gets_http_bytes_via_netfetcher() {
     mock.assert();
 }
 
-/// A non-2xx response is `None` (the caller surfaces a load error), not the error
-/// body painted as a document.
 #[test]
 fn http_not_found_is_none() {
     let mut server = mockito::Server::new();

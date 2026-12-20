@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The smolweb lane as an inker session engine: protocol-native
-//! documents over the errand transport.
-
 use std::any::Any;
 
 use document_canvas::InteractionKind;
@@ -41,10 +32,6 @@ fn retained_document_capabilities(_find_reason: impl Into<String>) -> DocumentCa
     }
 }
 
-/// Session engine for the smolweb native lane. One instance per format id
-/// (`nematic.gemtext` / `nematic.gopher` / `nematic.feed` today) so routing
-/// decisions map directly; the same ids keep their block engines for cards —
-/// the kind index reports both and the host picks by surface context.
 #[cfg(feature = "smolweb")]
 pub struct SmolwebSessionEngine<Fetch> {
     engine_id: String,
@@ -64,7 +51,6 @@ impl<Fetch> SmolwebSessionEngine<Fetch> {
         }
     }
 
-    /// Apply a host-owned inline-media policy to documents this engine spawns.
     pub fn with_inline_media(mut self, policy: SmolwebInlineMediaPolicy) -> Self {
         self.inline_media = policy;
         self
@@ -104,15 +90,9 @@ impl<Fetch: ResourceFetcher + Send + Sync> SessionEngine<Scene> for SmolwebSessi
     }
 }
 
-/// The smolweb document as a session. Public so a host that themes per
-/// content (meerkat's palette-derived themes) parses the document itself and
-/// wraps it; the engine above is the fixed-theme path.
 pub struct SmolwebDocumentSession {
     doc: SmolwebDocument,
-    /// Last framed size: the lane's click/content-height APIs take the
-    /// viewport, which the trait carries implicitly through `frame`.
     viewport: (u32, u32),
-    /// Engine-local accessibility ids, allocated once per semantic object.
     accessibility: std::cell::RefCell<crate::smolweb::AccessibilityNodeIds>,
 }
 
@@ -128,46 +108,34 @@ impl SmolwebDocumentSession {
         }
     }
 
-    /// The concrete document, for observation downcasts and host-side
-    /// banding/link-table inspection.
     pub fn document(&self) -> &SmolwebDocument { &self.doc }
 
     pub fn document_mut(&mut self) -> &mut SmolwebDocument {
         &mut self.doc
     }
 
-    /// Paint admission refusal from the most recent document frame.
     pub fn last_render_error(&self) -> Option<&str> {
         self.doc.last_render_error()
     }
 
-    /// Change this appearance's source-style policy and invalidate its
-    /// retained geometry. Hosts may expose this through their own settings.
     pub fn set_source_presentation(&mut self, presentation: document_canvas::SourcePresentation) {
         self.doc.set_source_presentation(presentation);
     }
 
-    /// Replace an incrementally received body while retaining this session's
-    /// viewport and host-owned presentation policy.
     #[cfg(feature = "smolweb")]
     pub fn replace_body(&mut self, url: &str, body: &str) {
         self.doc.replace_body(url, body);
     }
 
-    /// Replace streamed content while preserving its explicit response MIME.
     #[cfg(feature = "smolweb")]
     pub fn replace_input(&mut self, input: &inker::EngineInput) {
         self.doc.replace_input(input);
     }
 
-    /// Swap in an already-lowered document in place, keeping scroll and fold
-    /// state across streamed prefixes. Hosts use this rather than respawning
-    /// a session per prefix.
     pub fn replace_document(&mut self, document: EngineDocument) {
         self.doc.replace_document(document);
     }
 
-    /// Drain in-page activations after a `Handled` input (plan decision 1).
     pub fn take_in_page_navigations(&mut self) -> Vec<InPageNavigation> {
         self.doc.take_in_page_navigations()
     }
@@ -213,8 +181,6 @@ impl DocumentSession<Scene> for SmolwebDocumentSession {
         let (w, h) = self.viewport;
         self.doc.activate_at(x, y, w, h)
     }
-    /// Enter activates the focused stop as a click does; Space toggles only a
-    /// focused heading, leaving it to the host otherwise.
     fn key_input(
         &mut self,
         key: SessionKey,
@@ -242,10 +208,6 @@ impl DocumentSession<Scene> for SmolwebDocumentSession {
         let (w, h) = self.viewport;
         self.doc.focus_move(direction, w, h)
     }
-    /// A smolweb submission is a mutation endpoint (a Titan upload, a Spartan
-    /// prompt): the host collects and confirms its body before sending it. It
-    /// is a POST with no fields, never a GET form a host would follow as a
-    /// navigation.
     fn form_submission(&mut self, action: &str) -> SessionFormSubmission {
         SessionFormSubmission {
             action: action.to_owned(),
@@ -330,7 +292,6 @@ mod tests {
 
     use super::{SmolwebDocumentSession, SmolwebSessionEngine};
 
-    /// Byte source for spawn-with-body tests; never fetches.
     #[derive(Clone)]
     struct NoFetch;
     impl ResourceFetcher for NoFetch {

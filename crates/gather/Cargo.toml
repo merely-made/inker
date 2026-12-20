@@ -15,14 +15,12 @@ path = "src/lib.rs"
 [features]
 default = []
 wire = ["fleece-extract/wire"]
-# A page's links from its HTML (`page_links`); wasm-safe.
 page-links = ["dep:genet-static-dom", "dep:url"]
 article = ["dep:genet-static-dom"]
 crawl = ["page-links", "dep:armillary", "dep:page-load", "dep:tokio", "dep:tracing"]
 clip = ["dep:genet-static-dom", "dep:image", "dep:inker", "dep:serde", "dep:serde_json", "dep:url"]
 eidetic-bridge = ["wire", "dep:eidetic", "dep:genet-host-api", "dep:serde", "dep:serde_json", "dep:url"]
 portable-clip = ["dep:eidetic", "dep:serde", "dep:serde_json"]
-# Goal-directed traversal over host-retained sources (`retained_traversal`); wasm-safe, never fetches.
 retained-traversal = ["dep:eidetic", "dep:eidetic-search", "dep:serde", "dep:serde_json"]
 
 [dependencies]

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -119,8 +113,6 @@ fn in_protocol_link_gets_rightwards_double_arrow() {
         Some("gemini"),
     );
     assert!(f.text.starts_with("\u{21d2} "), "got {:?}", f.text);
-    // The arrow is part of the link: the link byte range covers the whole
-    // "⇒ label" string.
     assert_eq!(f.links.len(), 1);
     assert_eq!(&f.text[f.links[0].range.clone()], f.text.as_str());
     assert_eq!(f.links[0].accessible_label, "label");
@@ -156,8 +148,6 @@ fn adornment_prefix_carries_link_style() {
         &LinkAdornment::None,
         Some("gemini"),
     );
-    // Every style range over the link (the arrow prefix + the label) is a
-    // link, and one of them begins at byte 0 (the prefix).
     assert!(f.styles.iter().all(|(_, s)| s.link), "all link-styled");
     assert!(
         f.styles.iter().any(|(r, _)| r.start == 0),
@@ -216,7 +206,6 @@ fn in_page_and_network_adornments_apply_independently_in_one_run() {
     assert_eq!(prefixes(&on, &off), [arrow, ""], "network only");
     assert_eq!(prefixes(&off, &on), ["", arrow], "in-page only");
 
-    // P1c: each token carries its own glyph, verbatim, beside the other's arrow.
     let (hop, leave) = (
         LinkAdornment::Glyph("\u{00a7} ".into()),
         LinkAdornment::Glyph("<> ".into()),

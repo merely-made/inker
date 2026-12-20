@@ -1,16 +1,5 @@
-//! Inline and link traversal over blocks and spans.
-
 use super::*;
 
-// =============================================================================
-// Inline / link traversal helpers
-// =============================================================================
-
-/// Flatten a span list into a plain-text string suitable for accessible
-/// names and snippet extraction. `Code` contributes its inner text; styling
-/// containers (`Emphasis`/`Strong`) and `Link` contribute their inner span
-/// text recursively. `SoftBreak` becomes a space, `LineBreak` becomes a
-/// newline.
 pub fn inline_text(spans: &[InlineSpan]) -> String {
     let mut out = String::new();
     for span in spans {
@@ -144,17 +133,6 @@ pub(super) fn collect_block_link_urls<'a>(block: &'a Block, out: &mut Vec<&'a st
                 }
             }
         },
-        // `Block::Image` is deliberately NOT a link. An image `url` is a
-        // subresource this document wants fetched and painted in place, not
-        // a destination the reader can navigate to, and the sole production
-        // consumer of `outgoing_links` is `DocumentSession::inspect` ->
-        // `ContentReport.links`, whose contract reads "outgoing `<a href>`
-        // targets". Image prefetching has its own channel:
-        // `DocumentSession::subresources` / `provide_subresource`, whose
-        // smolweb implementation walks `Block::Image` itself and never calls
-        // `outgoing_links`. Image sources were briefly collected here (genet
-        // 1f3fc462, "Add host-driven smolweb inline images") as a side effect
-        // of adding that channel; nothing consumed the mixed set.
         Block::CodeBlock { .. }
         | Block::Image { .. }
         | Block::Preformatted { .. }

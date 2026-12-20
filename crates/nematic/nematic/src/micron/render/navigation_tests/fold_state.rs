@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -41,7 +35,6 @@ pub(super) fn fold_index(doc: &EngineDocument, heading: &str) -> usize {
         .unwrap_or_else(|| panic!("no fold {heading:?}"))
 }
 
-/// Labels of the blocks a reader sees under `state`.
 fn visible(doc: &EngineDocument, state: &FoldState) -> Vec<String> {
     let hidden = state.hidden(&doc.navigation);
     (0..doc.blocks.len())
@@ -119,8 +112,6 @@ fn probe_06b_an_edited_heading_drops_only_its_own_state() {
     for heading in ["Outer Closed", "Inner Authored Closed"] {
         state.toggle(&base.navigation, fold_index(&base, heading));
     }
-    // Toggled twice: the stored override equals the authored state, so a
-    // marker flip that dropped it is visible.
     for _ in 0..2 {
         state.toggle(&base.navigation, fold_index(&base, "Inner Authored Open"));
     }

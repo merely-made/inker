@@ -1,68 +1,22 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The transclusion resolve pass — `include` fences fetched and spliced
-//! (knot evaluation + export plan, K1).
-//!
-//! Engines stay pure: an ` ```include <url> ` fence parses as an ordinary
-//! code block (its body is the authored **fallback**, shown wherever
-//! resolution doesn't happen — which makes inert rendering the default
-//! everywhere, for free). This pass is the host-driven other half: walk the
-//! document, and for each include fence the policy allows, fetch the
-//! target, render the response through whatever engine fits, splice the
-//! produced blocks in place, and record where every spliced block came
-//! from.
-//!
-//! **Policy is the caller's** (declarative data in, no ambient authority):
-//! the host maps a knot's standing — own SelfAsserted note vs received
-//! flora — onto a [`TranscludePolicy`]. The pass never fetches more than
-//! the policy names, never follows more depth than it allows, and never
-//! revisits a URL (cycle guard).
-//!
-//! Fetch and render arrive as closures so this file stays decoupled from
-//! both the network stack and the routing layer; a host typically wraps
-//! netfetcher (and, later, the smolweb clients) and its `EngineRegistry`.
-//! The closures are synchronous in this first cut — an async host adapts
-//! with its own executor at the closure boundary.
-//!
-//! v1 limit, stated: only top-level fences resolve (an include inside a
-//! quote or list stays inert). Per-block provenance indexing is defined on
-//! top-level blocks; lifting the limit comes with anchor-based provenance.
-
 use super::block_provenance::{BlockProvenance, BlockProvenanceMap};
 use super::{Block, EngineDocument};
 use crate::engine::EngineInput;
 use std::collections::HashSet;
 
-/// What a fetch closure returns: the body plus the content type the
-/// transport reported (`None` lets the renderer sniff).
 #[derive(Clone, Debug)]
 pub struct Fetched {
     pub content_type: Option<String>,
     pub body: String,
 }
 
-/// What the resolve pass may do, as plain data. The host builds one per
-/// document from the document's standing (own note vs received) and the
-/// user's settings; [`TransclusionPolicy::deny_all`] is the safe floor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransclusionPolicy {
-    /// Master switch — `false` renders every fence inert (the fallback).
     pub enabled: bool,
-    /// URL schemes that may resolve (e.g. `https`, `gemini`). Anything
-    /// else is denied with a reason.
     pub allowed_schemes: Vec<String>,
-    /// How many include-within-included-content generations may resolve.
-    /// `1` resolves only fences authored in the document itself.
     pub max_depth: u8,
 }
 
 impl TransclusionPolicy {
-    /// The safe floor: nothing resolves. The right default for any
-    /// received document until the user consents.
     pub fn deny_all() -> Self {
         Self {
             enabled: false,
@@ -71,7 +25,6 @@ impl TransclusionPolicy {
         }
     }
 
-    /// A permissive policy for the user's **own** notes, per setting.
     pub fn for_own_notes(allowed_schemes: Vec<String>, max_depth: u8) -> Self {
         Self {
             enabled: true,
@@ -81,21 +34,14 @@ impl TransclusionPolicy {
     }
 }
 
-/// What happened, faithfully: counts and reasons, plus the provenance of
-/// every spliced block (top-level index → source), for the host to carry
-/// the way clips carry theirs.
 #[derive(Debug, Default)]
 pub struct TranscludeOutcome {
     pub resolved: usize,
-    /// `(url, reason)` for fences the policy refused.
     pub denied: Vec<(String, String)>,
-    /// `(url, error)` for fences that resolved in policy but failed in
-    /// fetch or render. Their fallback stays in place.
     pub failed: Vec<(String, String)>,
     pub provenance: BlockProvenanceMap,
 }
 
-/// Parse an include fence's normalized info string: `include <url>`.
 pub fn parse_include(language: &str) -> Option<&str> {
     let mut tokens = language.split_ascii_whitespace();
     if tokens.next()? != "include" {
@@ -109,9 +55,6 @@ fn scheme_of(url: &str) -> Option<&str> {
     url.split_once("://").map(|(scheme, _)| scheme)
 }
 
-/// Resolve the document's top-level `include` fences in place. See the
-/// module docs for the contract; the outcome reports everything that
-/// happened (and didn't).
 pub fn resolve_transclusions(
     document: &mut EngineDocument,
     fetch: &mut dyn FnMut(&str) -> Result<Fetched, String>,
@@ -121,9 +64,6 @@ pub fn resolve_transclusions(
     let mut outcome = TranscludeOutcome::default();
     let mut visited: HashSet<String> = HashSet::new();
 
-    // Each pass resolves the fences currently present; content spliced by
-    // pass N is scanned in pass N+1, up to the policy's depth. A disabled
-    // policy still gets one scan so every fence's denial is reported.
     let passes = policy.max_depth.max(1);
     for _pass in 0..passes {
         let mut any_resolved = false;
@@ -133,8 +73,6 @@ pub fn resolve_transclusions(
 
         for (old_index, block) in old_blocks.into_iter().enumerate() {
             let new_index = blocks.len();
-            // Provenance recorded for this block by an earlier pass moves
-            // with it (indices shift as splices land before it).
             let carried = old_provenance.get(old_index).cloned();
 
             let include_url = match &block {
@@ -145,8 +83,6 @@ pub fn resolve_transclusions(
                 _ => None,
             };
 
-            // Every path that keeps the original block also keeps its
-            // carried provenance.
             let keep = |block: Block, blocks: &mut Vec<Block>, outcome: &mut TranscludeOutcome| {
                 if let Some(p) = carried.clone() {
                     outcome.provenance.insert(new_index, p);
@@ -216,7 +152,6 @@ pub fn resolve_transclusions(
         if !any_resolved {
             break;
         }
-        // Splices shift top-level indices the navigation table was keyed by.
         document.navigation = Default::default();
     }
 
@@ -249,8 +184,6 @@ mod tests {
         }
     }
 
-    /// A render stub: every fetched body becomes one paragraph, and the
-    /// child document's provenance carries the input address.
     fn stub_render(input: &EngineInput) -> Result<EngineDocument, String> {
         let mut child = doc_with(vec![Block::Paragraph {
             spans: vec![InlineSpan::Text(input.body.clone())],
@@ -315,7 +248,6 @@ mod tests {
             panic!("fetch must not run for a denied fence")
         };
 
-        // Disabled entirely.
         let outcome = resolve_transclusions(
             &mut document,
             &mut fetch,
@@ -325,7 +257,6 @@ mod tests {
         assert_eq!(outcome.resolved, 0);
         assert!(matches!(&document.blocks[0], Block::CodeBlock { .. }));
 
-        // Enabled but scheme not allowed.
         let outcome = resolve_transclusions(
             &mut document,
             &mut fetch,
@@ -339,8 +270,6 @@ mod tests {
 
     #[test]
     fn depth_and_cycles_are_capped() {
-        // The fetched content contains another include fence — rendered by
-        // a stub that produces a fence pointing back at the SAME url.
         let mut document = doc_with(vec![include_fence("gemini://x.test/a", "")]);
         let mut fetch = |_: &str| {
             Ok(Fetched {
@@ -367,7 +296,6 @@ mod tests {
             outcome.denied
         );
 
-        // Depth 1 never scans spliced content for more fences.
         let mut document = doc_with(vec![include_fence("gemini://x.test/b", "")]);
         let mut render_chain = |input: &EngineInput| -> Result<EngineDocument, String> {
             let mut d = doc_with(vec![include_fence("gemini://x.test/c", "")]);

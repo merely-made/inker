@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Evidence-qualified Micron preview.
-//!
-//! This is deliberately not a general Micron parser. It lowers only the exact
-//! byte forms captured in `tests/fixtures/micron/CAPTURE_MANIFEST.md`. Every
-//! other physical source line stays inert and visible in a read-only raw block.
-
 use inker::{
     Block, DocumentDiagnostic, DocumentProvenance, DocumentTrustState, Engine, EngineDocument,
     EngineError, EngineInput, InlineSpan,
@@ -21,10 +9,8 @@ mod render;
 pub mod syntax;
 pub use render::{ENGINE_ID as ENGINE_MICRON, MicronEngine};
 
-/// Stable engine identifier for the evidence-qualified preview subset.
 pub const ENGINE_ID: &str = "nematic.micron-subset";
 
-/// A small, source-preserving Micron preview based only on checked-in captures.
 pub struct MicronSubsetEngine;
 
 impl MicronSubsetEngine {
@@ -63,8 +49,6 @@ impl Engine for MicronSubsetEngine {
         Ok(EngineDocument {
             address: input.address.clone(),
             title: None,
-            // Micron's media type has not been qualified by these captures. Preserve
-            // a host-supplied value and otherwise leave it empty.
             content_type: input.content_type.clone().unwrap_or_default(),
             lang: None,
             provenance: DocumentProvenance::for_engine(self.engine_id(), &input.address),
@@ -122,17 +106,12 @@ impl Lowering {
     }
 }
 
-/// Splits only LF-terminated physical lines. A CR before LF remains source text,
-/// so CRLF has not silently gained the semantics captured for LF-only fixtures.
 fn physical_lines(source: &str) -> impl Iterator<Item = &str> {
     source
         .split_inclusive('\n')
         .map(|fragment| fragment.strip_suffix('\n').unwrap_or(fragment))
 }
 
-/// These controls were observed in candidate input but not qualified as plain
-/// content. They always remain visible raw unless an exact captured branch
-/// above accepts the whole physical line.
 fn has_unqualified_control(line: &str) -> bool {
     line.starts_with('#')
         || line.starts_with('-')
@@ -150,9 +129,6 @@ fn has_unqualified_control(line: &str) -> bool {
                 || line[2..].contains('|')))
 }
 
-/// The two captured inline controls each occur exactly twice on one LF-only
-/// physical line and have nonempty content between them. Other backticks are
-/// deliberately not interpreted.
 fn exact_inline_style(line: &str, marker: &str, strong: bool) -> Option<Vec<InlineSpan>> {
     if line.matches(marker).count() != 2 || line.contains('`') && line.matches('`').count() != 2 {
         return None;
@@ -174,8 +150,6 @@ fn exact_inline_style(line: &str, marker: &str, strong: bool) -> Option<Vec<Inli
     ])
 }
 
-/// Plain lines were captured only without control-looking prefixes or markers.
-/// Keep known-but-unqualified marker forms visible as raw source instead.
 fn is_captured_plain(line: &str) -> bool {
     !line.is_empty()
         && !line.starts_with('#')

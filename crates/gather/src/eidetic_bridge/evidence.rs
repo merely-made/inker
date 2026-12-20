@@ -1,15 +1,8 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl CaptureEvidenceV1 {
     pub const VERSION: u8 = 1;
 
-    /// Derive the source and capture identity from Genet's bounded host
-    /// response surface. The caller supplies time, DOM provenance, and any
-    /// durable manifest identities because those are outside the fetch seam.
     pub fn from_resource_response(
         response: &genet_host_api::ResourceResponse,
         captured_at: Timestamp,
@@ -63,9 +56,6 @@ impl CaptureEvidenceV1 {
         )
     }
 
-    /// Whether every non-derived V1 fact was observed by the caller. Legacy
-    /// constructor output retains source and hash only; its timestamp and DOM
-    /// mode must not be interpreted as a capture observation.
     pub fn has_authoritative_acquisition_context(&self) -> bool {
         self.captured_at != Timestamp::ZERO && self.dom_mode != CaptureDomMode::Unspecified
     }

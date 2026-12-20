@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `WeldEngine` — the `inker::SurfaceEngine` impl + the host-supplied
-//! `WeldProducerFactory` that builds a concrete CEF surface per spawn.
-
 use std::sync::Arc;
 
 use inker::{
@@ -16,37 +7,18 @@ use inker::{
 
 use crate::producer::{WeldProducer, WeldSurface};
 
-/// Engine ID this engine registers under.
-///
-/// Not yet in `inker::routing`'s constant set; add `ENGINE_WELD_CHROMIUM =
-/// "weld.chromium"` there (kept out of the default policy, opt-in via pin /
-/// override, like `ENGINE_SCRYING_WEB`) when wiring meerkat.
 pub const WELD_CHROMIUM_ENGINE_ID: &str = "weld.chromium";
 
-/// Host-supplied factory that builds a concrete [`WeldSurface`] for a resolved
-/// [`SurfaceSpawnRequest`].
-///
-/// The engine can't build the surface itself: it needs an initialized
-/// `welding::CefRuntime`, a `CefSurfaceProducer` bound to a host HWND/view, and
-/// the host wgpu device for the import — none of which this crate depends on.
-/// Crucially, the host must already have paid the **subprocess tax** (called
-/// `CefRuntime::execute_process_from` at the top of `main()`); a factory built in
-/// a process that skipped it will produce a blank OSR surface.
 pub trait WeldProducerFactory: Send + Sync {
-    /// Build a fresh CEF surface for this request, or a
-    /// [`SurfaceError::SpawnFailed`] describing why.
     fn build(&self, request: &SurfaceSpawnRequest) -> Result<Box<dyn WeldSurface>, SurfaceError>;
 }
 
-/// `inker::SurfaceEngine` impl backed by wgpu-weld (CEF / Chromium).
 pub struct WeldEngine {
     declaration: PresentationDeclaration,
     factory: Arc<dyn WeldProducerFactory>,
 }
 
 impl WeldEngine {
-    /// Construct the engine. The host's `factory` knows how to build a concrete
-    /// CEF surface.
     pub fn new(factory: Arc<dyn WeldProducerFactory>) -> Self {
         Self {
             declaration: PresentationDeclaration::surface(WELD_CHROMIUM_ENGINE_ID),
@@ -64,14 +36,9 @@ impl SurfaceEngine for WeldEngine {
         self.declaration.reaches.a11y
     }
 
-    /// Composited frames imported from CEF; opaque to assistive technology, and
-    /// presents no scheme or content type, so it is reached by pin or override.
     fn declaration(&self) -> PresentationDeclaration {
         self.declaration.clone()
     }
-
-    // a11y_capability defaults to Opaque: the CEF frame is an imported GPU
-    // texture. CEF's CDP/DevTools could later back a bridge that upgrades this.
 
     #[tracing::instrument(level = "debug", skip(self, request), fields(url = %request.url))]
     fn spawn(
@@ -98,7 +65,6 @@ mod tests {
 
     use crate::producer::WeldFrame;
 
-    /// Minimal surface stub: navigable, no frames, no events.
     struct StubSurface;
 
     impl WeldSurface for StubSurface {

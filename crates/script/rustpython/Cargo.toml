@@ -12,9 +12,7 @@ description = "Python on RustPython for knot rules: a ValueEngine over mark-ik/R
 path = "src/lib.rs"
 
 [dependencies]
-# The value-level script contract (ValueEngine, ScriptValue, Budget).
 script-engine-api = { workspace = true }
-# mark-ik/RustPython (MIT): upstream plus the `fuel` and `heap-cap` features.
 rustpython-vm = { workspace = true }
 
 [lints]

@@ -1,35 +1,17 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`ScriptValue`] to Python objects and back.
-//!
-//! `None` is [`ScriptValue::Unit`]. A list or tuple crosses as a list, a dict
-//! whose keys are all strings as a map; anything else is refused. Python can
-//! hold `None` in a list, so a `Unit` in a list crosses (unlike Lua), and a
-//! `Unit` in a map stays a key whose value is `None`.
-
 use std::collections::BTreeMap;
 
 use rustpython_vm::builtins::{PyDict, PyFloat, PyInt, PyList, PyStr, PyTuple};
 use rustpython_vm::{AsObject, PyObjectRef, PyResult, VirtualMachine};
 use script_engine_api::{ScriptValue, ValueError};
 
-/// Nesting deeper than this does not cross the boundary, either way.
 pub(crate) const MAX_DEPTH: usize = 64;
 
-/// Values read out of a script in one conversion, shared containers counted
-/// each time they are met, so a list holding itself twice per level cannot
-/// make the copy outrun the fuel.
 pub(crate) const MAX_NODES: usize = 1 << 20;
 
 fn too_deep() -> ValueError {
     ValueError::Value("nested too deeply".into())
 }
 
-/// Refuse at set time what would be refused when the value is built.
 pub(crate) fn check(value: &ScriptValue, depth: usize) -> Result<(), ValueError> {
     if depth > MAX_DEPTH {
         return Err(too_deep());
@@ -102,7 +84,6 @@ pub(crate) fn from_py(
     if vm.is_none(object) {
         return Ok(ScriptValue::Unit);
     }
-    // bool before int: Python's bool is an int subclass.
     if object.class().is(vm.ctx.types.bool_type) {
         return Ok(ScriptValue::Bool(object.is(&vm.ctx.true_value)));
     }
@@ -159,7 +140,6 @@ fn items_of(
         .map(ScriptValue::List)
 }
 
-/// A Python exception in the script's words: `TypeName: message`.
 pub(crate) fn describe(
     vm: &VirtualMachine,
     error: &rustpython_vm::builtins::PyBaseExceptionRef,

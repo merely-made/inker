@@ -1,5 +1,3 @@
-//! welding 0.15's navigation events, permissions and capabilities in Inker's vocabulary.
-
 use super::*;
 
 pub fn map_event(

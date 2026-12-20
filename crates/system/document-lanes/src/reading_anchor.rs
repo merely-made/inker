@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Text location resolution over the exact laid-out text, without a second parser.
 use document_canvas::text::SearchableText;
 use crate::ReadingAnchor;
 
 fn revision(texts: &[SearchableText]) -> u64 {
-    // A deterministic change detector, not a security digest. Include boundaries.
     texts.iter().fold(0xcbf29ce484222325, |mut hash, text| {
         for b in text.text.bytes().chain([0xff]) { hash = (hash ^ u64::from(b)).wrapping_mul(0x100000001b3); }
         hash

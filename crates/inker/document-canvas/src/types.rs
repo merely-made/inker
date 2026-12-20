@@ -1,37 +1,17 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Render-packet types.
-//!
-//! All coordinates are in *logical pixels* relative to the viewport's
-//! top-left origin. Y grows downward (screen convention).
-
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-/// A decoded image ready to cross the engine-neutral paint-list boundary.
-///
-/// The document model and layout packet keep only the resource URL. Hosts
-/// resolve and decode bytes according to their own network and privacy policy,
-/// then supply matching resources when lowering the packet to paint commands.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecodedImage {
     pub width: u32,
     pub height: u32,
-    /// Tightly packed, row-major RGBA8 pixels.
     pub rgba8: Arc<Vec<u8>>,
 }
 
-/// Viewport into which the document is laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Viewport {
     pub width: f32,
     pub height: f32,
-    /// Device-pixel ratio. v1 layout doesn't use this directly (it lays out
-    /// in logical pixels), but downstream rasterisers need it.
     pub scale_factor: f32,
 }
 
@@ -102,7 +82,6 @@ impl Rect {
         self.origin.y + self.size.height
     }
 
-    /// Four edge strips `width` thick just inside this rect, for an outline.
     pub fn outline(&self, width: f32) -> [Rect; 4] {
         let width = width.min(self.size.width * 0.5).min(self.size.height * 0.5);
         let Rect { origin, size } = *self;
@@ -115,64 +94,29 @@ impl Rect {
     }
 }
 
-/// One positioned glyph in a glyph run. Position is relative to the run's
-/// `origin`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PositionedGlyph {
-    /// Glyph index in the font (parley uses `u32`; downstream renderers
-    /// typically downcast as needed).
     pub glyph_id: u32,
-    /// X offset from the run's origin.
     pub x: f32,
-    /// Y offset from the run's origin (typically 0; non-zero for rare
-    /// scripts).
     pub y: f32,
     pub advance: f32,
 }
 
-/// Identifies the concrete font face a [`GlyphRun`] was *shaped against*,
-/// as parley actually chose it (after any fallback). Index into the
-/// out-of-band [`crate::FontTable`] sidecar that rides alongside the
-/// packet — the bytes live there, not on the (serializable) packet.
-///
-/// This is the face the glyph **ids** index into. Shipping any other
-/// face (e.g. one re-resolved from `font_family`/`weight`/`style`, which
-/// are the *requested* attributes, not necessarily the chosen face) makes
-/// the renderer index the wrong outlines on fallback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct FontFaceId(pub u32);
 
-/// A run of glyphs that share a font + style.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GlyphRun {
-    /// Origin of the run, relative to the packet's content origin.
     pub origin: Point,
     pub font_size: f32,
-    /// The face the glyph ids in `glyphs` were shaped against (parley's
-    /// actual choice). Resolves to bytes via the [`crate::FontTable`]
-    /// sidecar.
     pub font_face: FontFaceId,
-    /// Requested family label, kept for a11y / debug. May differ from the
-    /// face actually shaped against (`font_face`) on fallback — do **not**
-    /// use it to resolve render bytes.
     pub font_family: String,
-    /// CSS-style weight: 100..900. Requested, not necessarily the chosen
-    /// face's own weight. For a11y / debug.
     pub font_weight: u16,
-    /// Requested style. For a11y / debug (see `font_weight`).
     pub font_style: TextStyle,
     pub glyphs: Vec<PositionedGlyph>,
-    /// Y of the baseline relative to `origin.y`.
     pub baseline_y: f32,
-    /// Premultiplied RGBA (0..=1) the run's glyphs paint in, resolved from
-    /// the style sheet's color token for this block / inline role (body,
-    /// heading, link, code, badge). The renderer paints the glyphs in this
-    /// color; it is not re-derived downstream.
     pub color: [f32; 4],
-    /// Optional source background resolved by the reader's presentation
-    /// policy. Paint it before glyphs.
     pub background: Option<[f32; 4]>,
-    /// Source underline resolved by the reader's presentation policy.
     pub underline: bool,
 }
 
@@ -184,49 +128,26 @@ pub enum TextStyle {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderedBlock {
-    /// Index into [`inker::EngineDocument::blocks`] this rendered block
-    /// came from. Lets consumers correlate rendered geometry with source
-    /// content (for selection, citation, debug overlays, etc.).
     pub source_block_index: usize,
-    /// Total bounds of the rendered block, in packet-local coordinates.
     pub bounds: Rect,
     pub kind: RenderedBlockKind,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum RenderedBlockKind {
-    /// Block whose visual content is laid-out text (heading, paragraph,
-    /// code block, list-item content, metadata row, etc.).
     Text { glyph_runs: Vec<GlyphRun> },
-    /// Image — v1 reserves space; downstream renderer fetches + paints
-    /// the bytes.
     Image { url: String, alt: String },
-    /// Horizontal rule. The bounds is the rule's strip; renderer paints a
-    /// hairline at the vertical center.
     Rule,
-    /// Container for nested blocks (Quote, List, FeedHeader/Entry, etc.).
-    /// Children's bounds are in packet-local coordinates.
     Group { children: Vec<RenderedBlock> },
 }
 
-/// Hit-testable region the host translates into a navigation / interaction
-/// event when the user clicks / hovers / focuses.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InteractionRegion {
     pub bounds: Rect,
     pub kind: InteractionKind,
-    /// Link-only retained semantics, if this region belongs to a logical
-    /// link. Every rectangle emitted for one wrapped link carries the same
-    /// value, so consumers aggregate by [`LinkSemantics::identity`] rather
-    /// than URL, geometry, or emitted-region order.
     pub link_semantics: Option<LinkSemantics>,
 }
 
-/// An opaque identity for one logical link in one lowered document.
-///
-/// Identities are allocated in document lowering order, but the ordinal is
-/// intentionally not exposed. Consumers retain and compare this token rather
-/// than inferring identity from a URL, label, rectangle, or output order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SemanticInteractionId(u64);
 
@@ -245,12 +166,6 @@ impl SemanticInteractionId {
     }
 }
 
-/// Retained semantic metadata for a logical link.
-///
-/// `accessible_label` is the author-lowered text for inline links, not a URL
-/// fallback or decorative visual prefix. A future Reader semantic snapshot
-/// can therefore distinguish repeated targets and merge a multi-line link
-/// without matching geometry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkSemantics {
     pub identity: SemanticInteractionId,
@@ -259,50 +174,28 @@ pub struct LinkSemantics {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum InteractionKind {
-    /// Inline link — clicking navigates the URL.
     Link { url: String },
-    /// A submission endpoint. Hosts must not treat it as navigation.
     Submit { target: String },
-    /// A collapsible heading, by index into the document's navigation folds.
-    /// Activation toggles session fold state; never navigation.
     Fold { fold: usize },
-    /// A link within this document. Activation reveals `block`; never a URL
-    /// or a fetch. `block: None` is inert (a missing anchor or a stale table).
     InPage {
         block: Option<usize>,
         fragment: Option<String>,
     },
 }
 
-/// The output of [`crate::layout_document`]. A pure-data record describing
-/// what to render where; no GPU resources, no host types.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DocumentRenderPacket {
     pub viewport: Viewport,
-    /// Total content extent. May exceed `viewport.height` (scrolling) but
-    /// width matches the viewport's available width.
     pub content_bounds: Rect,
     pub blocks: Vec<RenderedBlock>,
     pub interactions: Vec<InteractionRegion>,
 }
 
 impl DocumentRenderPacket {
-    /// Derive a packet holding only the content that intersects the vertical band
-    /// `[band_y, band_y + band_h]`, with every coordinate translated so the band's
-    /// top sits at `y = 0`. The host lowers this windowed packet into a band-tall
-    /// texture, so a tall document renders one viewport-sized slice at a time rather
-    /// than one giant (capped, failure-prone) texture. `viewport` and `content_bounds`
-    /// are set to the band; the caller keeps the full packet for the scroll range and
-    /// for windowing the next band. Blocks and interactions outside the band are
-    /// dropped; a `Group` keeps only the children that intersect (so a long list
-    /// emits only its visible items).
     pub fn window(&self, band_y: f32, band_h: f32) -> DocumentRenderPacket {
         self.window_rect(0.0, band_y, self.viewport.width, band_h)
     }
 
-    /// Window a full document in both axes. The returned coordinates are
-    /// viewport-local, so paint, visible link rectangles, and hit testing use
-    /// the same horizontal and vertical offsets.
     pub fn window_rect(
         &self,
         left: f32,
@@ -339,12 +232,6 @@ impl DocumentRenderPacket {
         }
     }
 
-    /// The URL of the topmost link whose rect contains `(x, y)`, in full-document
-    /// coordinates (the host subtracts the card origin and adds the scroll before
-    /// calling). Last match wins, so a link nested in an enclosing region resolves to
-    /// the innermost. `None` when the point lands on no link. The host hit-tests
-    /// against this retained packet instead of a parallel link-rect table.
-    /// (Inline-link nav.)
     pub fn link_at(&self, x: f32, y: f32) -> Option<&str> {
         self.interactions
             .iter()
@@ -358,7 +245,6 @@ impl DocumentRenderPacket {
             })
     }
 
-    /// The topmost typed interaction whose rect contains `(x, y)`.
     pub fn interaction_at(&self, x: f32, y: f32) -> Option<&InteractionKind> {
         self.interactions
             .iter()
@@ -367,18 +253,12 @@ impl DocumentRenderPacket {
             .map(|r| &r.kind)
     }
 
-    /// The top-level rendered block laid out from `source_index`. Group
-    /// children reuse low synthetic indices, so only top-level blocks qualify.
     pub fn top_level_block(&self, source_index: usize) -> Option<&RenderedBlock> {
         self.blocks
             .iter()
             .find(|block| block.source_block_index == source_index)
     }
 
-    /// The deepest rendered block whose bounds contain `(x, y)` (full-document
-    /// coordinates). Walks into `Group` children, so a point inside a list resolves to
-    /// the innermost item, not the container. Groundwork for find-in-page and
-    /// selection (point to block to source text via `RenderedBlock::source_block_index`).
     pub fn block_at(&self, x: f32, y: f32) -> Option<&RenderedBlock> {
         fn deepest(blocks: &[RenderedBlock], x: f32, y: f32) -> Option<&RenderedBlock> {
             blocks.iter().rev().find_map(|b| {
@@ -397,24 +277,18 @@ impl DocumentRenderPacket {
     }
 }
 
-/// A rect overlaps the half-open vertical band `[top, bot)`.
 fn rect_intersects_rect(r: Rect, left: f32, top: f32, right: f32, bottom: f32) -> bool {
     r.origin.x < right && r.max_x() > left && r.origin.y < bottom && r.max_y() > top
 }
 
-/// Whether `(x, y)` lies within `r` (inclusive edges).
 fn rect_contains(r: Rect, x: f32, y: f32) -> bool {
     x >= r.origin.x && x <= r.max_x() && y >= r.origin.y && y <= r.max_y()
 }
 
-/// Shift a rect into a viewport-local coordinate system.
 fn translate_rect(r: Rect, dx: f32, dy: f32) -> Rect {
     Rect::new(Point::new(r.origin.x + dx, r.origin.y + dy), r.size)
 }
 
-/// Window one block to the band: drop it if it does not intersect, else translate
-/// its geometry by `-top` and recurse into `Group` children. A `Text` block's runs
-/// all sit within its (intersecting) bounds, so each run's origin just shifts.
 fn window_block(
     block: &RenderedBlock,
     left: f32,

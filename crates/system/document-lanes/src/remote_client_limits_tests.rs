@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener};
@@ -31,7 +25,6 @@ fn spartan_response(
                 Err(error) => panic!("{error}"),
             }
         };
-        // Accepted sockets can inherit the listener's nonblocking mode on Windows.
         stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
@@ -45,7 +38,6 @@ fn spartan_response(
         stream.get_mut().write_all(b"2 text/plain\r\n").unwrap();
         stream.get_mut().write_all(&body).unwrap();
         if hold_open {
-            // Only the test may release EOF, after the client has returned.
             released.recv_timeout(Duration::from_secs(3)).unwrap();
         } else {
             stream.get_mut().shutdown(Shutdown::Write).unwrap();
@@ -110,7 +102,6 @@ fn smolweb_queue_wait_uses_the_same_admission_pool_and_deadline() {
     };
     let fetcher = RemoteFetcher::new(policy);
     assert_eq!(fetcher.max_concurrent_fetches(), 1);
-    // Occupy the shared host pool as another admitted remote request would.
     let permit = fetcher
         .budget
         .acquire_until(Instant::now() + policy.timeout)

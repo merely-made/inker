@@ -1,37 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Statement extraction from knot documents (knot design doc §10.5 Phase 4;
-//! linked-data plan Phase 0) — the pure half.
-//!
-//! A knot inline link can carry an open *predicate* in its `rel`
-//! (`[Topic](mere://node/topic){rel=cites}`). [`link_statements`] is a pure
-//! walk of a document's blocks, collecting every predicate-bearing inline
-//! link as a [`LinkStatement`] — no graph, no host mutation. (Plain
-//! navigation links, with no `rel`, are not statements and are excluded.)
-//!
-//! Resolving each `rel` against the host's relation vocabulary and asserting
-//! graph edges is the host's job, deliberately outside this crate: a
-//! host's ingest consumes this walk's output. That keeps inker kernel-free and the
-//! statement *vocabulary* portable to any host.
-
 use crate::{Block, EngineDocument, InlineSpan};
 
-/// A predicate-bearing inline link extracted from a knot document: the link's
-/// target URL plus the verbatim `rel` value (a bare slug like `cites`, a full
-/// vocabulary IRI, or a raw CURIE). The `rel` is resolved against the host's
-/// relation vocabulary at apply time, not here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkStatement {
     pub target_url: String,
     pub rel: String,
 }
 
-/// Walk a document's blocks and collect every predicate-bearing inline link, in
-/// document order. Pure: no graph, no host mutation.
 pub fn link_statements(doc: &EngineDocument) -> Vec<LinkStatement> {
     let mut out = Vec::new();
     for block in &doc.blocks {
@@ -67,8 +41,6 @@ fn collect_block(block: &Block, out: &mut Vec<LinkStatement>) {
                 }
             }
         },
-        // A menu row's target is navigation, not a `rel` statement; its label
-        // may still carry inline links.
         Block::Menu { rows } => {
             for row in rows {
                 for span in &row.label {
@@ -76,8 +48,6 @@ fn collect_block(block: &Block, out: &mut Vec<LinkStatement>) {
                 }
             }
         },
-        // Feed blocks carry navigation URLs (article / source), not `rel`
-        // statements; the remaining variants hold no inline links.
         Block::FeedHeader { .. }
         | Block::FeedEntry { .. }
         | Block::CodeBlock { .. }

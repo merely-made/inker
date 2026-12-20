@@ -1,34 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Gophermap + plain-text exporters — the rest of the export set beside
-//! `to_markdown` / `to_gemini` / `to_knot` (the knot evaluation + export
-//! plan's K5).
-//!
-//! Downgrade rules, documented where they bite:
-//!
-//! - **Gophermap** (RFC 1436 menu): prose becomes `i` info lines (selector
-//!   `fake`, host `(NULL)`, port `0` — the de-facto convention clients
-//!   expect for non-selectable text). Links become selectable items:
-//!   `gopher://` URLs are decomposed into real `1`-type menu entries on
-//!   their own host; every other scheme becomes the `h`-type
-//!   `URL:<url>` form, served back through the exporting server (which is
-//!   why [`GophermapContext`] carries host + port). Inline styling
-//!   flattens; long lines are not wrapped (modern clients cope; the
-//!   classic 67-column rule is the caller's typography decision). The map
-//!   ends with the `.` terminator line.
-//! - **Plain text**: structure flattens to readable text — headings keep a
-//!   blank line around them, list items take `- ` / `N. ` markers, quotes
-//!   indent with `> `, links render as `label <url>`, everything else is
-//!   its text.
-
 use super::super::{Block, EngineDocument, InlineSpan, inline_text};
 
-/// Server context a gophermap is written against: the host/port columns
-/// RFC 1436 requires on every menu line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GophermapContext {
     pub host: String,
@@ -36,12 +7,7 @@ pub struct GophermapContext {
 }
 
 impl EngineDocument {
-    /// Render the document as a gophermap (RFC 1436 menu). See the module
-    /// docs for the downgrade rules.
     pub fn to_gophermap(&self, ctx: &GophermapContext) -> String {
-        // Like the sibling exporters, blocks only — the title lives in
-        // frontmatter (to_knot) or the document's own heading, never
-        // invented here.
         let mut out = String::new();
         for block in &self.blocks {
             write_gophermap_block(block, ctx, &mut out, "");
@@ -50,8 +16,6 @@ impl EngineDocument {
         out
     }
 
-    /// Render the document as plain text. See the module docs for the
-    /// flattening rules.
     pub fn to_text(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -61,8 +25,6 @@ impl EngineDocument {
     }
 }
 
-/// One non-selectable info line. The `fake`/`(NULL)`/`0` columns are the
-/// convention gopher clients treat as "display only".
 fn push_info(out: &mut String, text: &str) {
     for line in if text.is_empty() { "\u{0}" } else { text }.split('\n') {
         let line = if line == "\u{0}" { "" } else { line };
@@ -72,13 +34,9 @@ fn push_info(out: &mut String, text: &str) {
     }
 }
 
-/// One selectable line for a URL: real gopher links decompose into native
-/// menu entries; everything else uses the `URL:` redirect convention served
-/// by `ctx`'s host.
 fn push_link(out: &mut String, ctx: &GophermapContext, url: &str, label: &str) {
     let display = if label.is_empty() { url } else { label };
     if let Some(rest) = url.strip_prefix("gopher://") {
-        // gopher://host[:port]/<type><selector>
         let (hostport, path) = rest.split_once('/').unwrap_or((rest, ""));
         let (host, port) = match hostport.split_once(':') {
             Some((h, p)) => (h, p.parse::<u16>().unwrap_or(70)),
@@ -86,8 +44,6 @@ fn push_link(out: &mut String, ctx: &GophermapContext, url: &str, label: &str) {
         };
         let mut chars = path.chars();
         let item_type = chars.next().unwrap_or('1');
-        // The selector keeps whatever follows the type character verbatim
-        // (it usually carries its own leading slash, e.g. `/1/gopher`).
         let selector: String = chars.collect();
         out.push(item_type);
         out.push_str(display);
@@ -140,8 +96,6 @@ fn write_gophermap_block(block: &Block, ctx: &GophermapContext, out: &mut String
             push_info(out, "");
         },
         Block::Paragraph { spans } => {
-            // A link-only paragraph IS its link line (same rule as the
-            // gemtext writer) — no doubled info line.
             let text = inline_text(spans);
             if !text.is_empty() && !super::is_link_only(spans) {
                 push_info(out, &format!("{prefix}{text}"));
@@ -217,7 +171,6 @@ fn write_gophermap_block(block: &Block, ctx: &GophermapContext, out: &mut String
     }
 }
 
-/// The first submission endpoint in a span list (a search row's query target).
 fn submit_target(spans: &[InlineSpan]) -> Option<String> {
     spans.iter().find_map(|span| match span {
         InlineSpan::Submit { target, .. } => Some(target.clone()),
@@ -363,7 +316,6 @@ fn write_text_block(block: &Block, out: &mut String, prefix: &str) {
     }
 }
 
-/// Paragraph text where each link renders as `label <url>` in place.
 fn text_with_links(spans: &[InlineSpan]) -> String {
     let mut out = String::new();
     for span in spans {

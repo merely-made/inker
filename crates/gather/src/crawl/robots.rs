@@ -1,34 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Minimal robots.txt honoring for the crawl frontier.
-//!
-//! A from-scratch implementation of the de-facto robots.txt subset crawlers honor:
-//! `User-agent` groups, `Allow` / `Disallow` path rules, longest-match wins (an
-//! `Allow` breaking a tie), `*` wildcard and `$` end anchor. Unreserved percent
-//! escapes are decoded for matching, so `%61dmin` cannot bypass `/admin`.
-//! This remains a bounded subset, not a full RFC 9309 implementation. Transport
-//! errors fail closed in the runtime; an explicitly missing file is allowed.
-
-/// The crawler's user-agent token, matched against `User-agent:` groups. The same
-/// `merebot` token rides the descriptive UA sent on crawl fetches
-/// (`mere-fetch`'s `CRAWLER_USER_AGENT`).
 pub const CRAWLER_UA: &str = "merebot";
 
-/// Parsed robots.txt rules for one host: the `Allow` / `Disallow` path rules from the
-/// most specific matching `User-agent` group (our UA, else `*`). Empty = allow all.
 pub struct RobotsRules {
-    /// `(is_allow, path_prefix)` in file order; matched longest-prefix-wins.
     rules: Vec<(bool, String)>,
 }
 
 impl RobotsRules {
-    /// Parse robots.txt `text`, selecting the rules for [`CRAWLER_UA`] and falling
-    /// back to the `*` group when our UA declares none. Comments (`#…`), blank lines,
-    /// and unknown directives are ignored.
     pub fn parse(text: &str) -> Self {
         let mut star: Vec<(bool, String)> = Vec::new();
         let mut ours: Vec<(bool, String)> = Vec::new();
@@ -47,8 +23,6 @@ impl RobotsRules {
             let value = value.trim();
             match key.as_str() {
                 "user-agent" => {
-                    // A User-agent after a rule starts a fresh group; consecutive
-                    // User-agent lines (no rule between) accumulate into one group.
                     if seen_rule {
                         group_uas.clear();
                         seen_rule = false;
@@ -59,7 +33,7 @@ impl RobotsRules {
                 "disallow" | "allow" => {
                     seen_rule = true;
                     if value.is_empty() {
-                        continue; // an empty value imposes no restriction
+                        continue;
                     }
                     let rule = (key == "allow", normalize_path(value));
                     if group_uas.iter().any(|u| u == "*") {
@@ -76,11 +50,9 @@ impl RobotsRules {
         Self { rules }
     }
 
-    /// Whether `path` (a URL path like `/foo/bar`) may be fetched. The longest matching
-    /// rule wins; an `Allow` beats a `Disallow` of equal length; no match = allowed.
     pub fn allows(&self, path: &str) -> bool {
         let path = normalize_path(path);
-        let mut best: Option<(usize, bool)> = None; // (matched prefix len, is_allow)
+        let mut best: Option<(usize, bool)> = None;
         for (is_allow, prefix) in &self.rules {
             if pattern_matches(prefix.as_bytes(), path.as_bytes()) {
                 let len = prefix
@@ -128,8 +100,6 @@ fn normalize_path(path: &str) -> String {
     normalized
 }
 
-/// Prefix glob matching with greedy wildcard backtracking; no recursion or
-/// regex compilation. A trailing `$` requests an exact end-of-path match.
 fn pattern_matches(pattern: &[u8], path: &[u8]) -> bool {
     let anchored = pattern.last() == Some(&b'$');
     let pattern = if anchored {
@@ -205,7 +175,6 @@ mod tests {
 
     #[test]
     fn our_ua_group_overrides_the_star_group() {
-        // `*` disallows everything; our group narrows it to just /secret.
         let txt = "User-agent: *\nDisallow: /\n\nUser-agent: merebot\nDisallow: /secret";
         let r = RobotsRules::parse(txt);
         assert!(

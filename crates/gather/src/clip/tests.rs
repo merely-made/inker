@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -59,7 +53,6 @@ fn micron_clip_preserves_text_and_links_inside_source_presentation() {
     for engine in nematic::engines() {
         registry.register(engine);
     }
-    // The host explicitly admits Micron for this native node address.
     let mut policy = EngineRoutePolicy::default();
     policy.fallback.engine_id = nematic::micron::ENGINE_MICRON.into();
     let clip = fragment_from_body(

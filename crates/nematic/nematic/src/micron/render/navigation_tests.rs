@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! N1 lowering: the navigation table and in-page links, asserted by label
-//! against the committed stock-client probe pages.
-
 use std::ops::Range;
 
 use super::*;
@@ -57,7 +48,6 @@ const PAGES: &[(&str, &str)] = pages![
     "navigation/probe-nav-17-nested-closed-target.mu",
 ];
 
-/// Diagnostics N1 replaced with typed facts or split.
 const RETIRED: [&str; 3] = [
     "Micron collapsible section retained in syntax",
     "Micron anchor retained in syntax",
@@ -108,7 +98,6 @@ fn span_lists(block: &Block) -> Vec<&Vec<InlineSpan>> {
     }
 }
 
-/// (link label, target) for every in-page link, in block order.
 fn in_page(doc: &EngineDocument) -> Vec<(String, InPageTarget)> {
     doc.blocks
         .iter()
@@ -121,7 +110,6 @@ fn in_page(doc: &EngineDocument) -> Vec<(String, InPageTarget)> {
         .collect()
 }
 
-/// (target block label, fragment) of the in-page link labelled `link`.
 fn landing(doc: &EngineDocument, link: &str) -> (Option<String>, Option<String>) {
     let (_, target) = in_page(doc)
         .into_iter()
@@ -580,8 +568,6 @@ fn serde_round_trip_keeps_the_table_and_old_packets_default_it() {
     let old: EngineDocument = serde_json::from_value(old).unwrap();
     assert_eq!(old.navigation, DocumentNavigation::default());
 }
-
-// P1: session fold state keyed by heading source text and occurrence.
 
 fn source_of(file: &str) -> &'static str {
     PAGES.iter().find(|(name, _)| *name == file).unwrap().1

@@ -1,20 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The remote half of a host's resource fetcher, [`RemoteFetcher`]: http(s)
-//! document loading over the netfetcher engine (the `netfetch` feature), and smolweb
-//! (gemini/gopher/nex/finger/spartan/guppy) over the errand transport (the `smolweb`
-//! feature). A host composes it under `genet_documents::LocalFetcher::with_fallback`.
-//!
-//! pelt is genet's reference *host*, so -- like meerkat in the product -- it owns
-//! networking and drives the sibling engines ([`netfetcher`] for the web, errand for
-//! smolweb); genet's engine components stay byte-consuming and never link them.
-//! `ResourceFetcher::fetch` is synchronous, so the engines' async `fetch` is bridged
-//! onto it through a small tokio runtime, block-on per request -- the document load is
-//! a one-shot at open time, not a per-frame cost. The same wiring genet-wpt's
-//! `fetch()` uses.
-
 use std::sync::OnceLock;
 #[cfg(any(feature = "netfetch", feature = "smolweb"))]
 use std::sync::{Arc, Condvar, Mutex};
@@ -32,10 +15,6 @@ use genet_host_api::{
 };
 
 #[cfg(any(feature = "netfetch", feature = "smolweb"))]
-/// The shared tokio runtime the blocking bridge drives. Built once on first use: a
-/// multithread runtime lets the host policy admit several independent document
-/// sessions without creating a private runtime per resource. `enable_all`
-/// lights the IO + time drivers netfetcher's transport needs.
 fn runtime() -> &'static Runtime {
     static RT: OnceLock<Runtime> = OnceLock::new();
     RT.get_or_init(|| {
@@ -47,9 +26,6 @@ fn runtime() -> &'static Runtime {
     })
 }
 
-/// One shared remote-fetch host. Its context owns HTTP cache revalidation and
-/// redirect policy; its permit pool bounds all simultaneous resource fetches.
-/// It intentionally lives at the port boundary, not in a style engine.
 #[cfg(feature = "netfetch")]
 pub(crate) struct HttpResourceHost {
     context: netfetcher::FetchContext,
@@ -179,7 +155,6 @@ impl HttpResourceHost {
                     content_type,
                     bytes: bytes.to_vec(),
                     status,
-                    // netfetcher does not expose the transport reason phrase.
                     status_text: String::new(),
                     headers,
                     response_type,
@@ -208,11 +183,6 @@ impl Drop for RemoteFetchPermit<'_> {
     }
 }
 
-/// The remote half of a host's resource fetcher: http(s) over netfetcher
-/// (feature `netfetch`) and the smolweb schemes over errand (feature
-/// `smolweb`). Every other scheme is `None`; a host composes it under
-/// `genet_documents::LocalFetcher::with_fallback`. Clones share one HTTP
-/// cache, redirect cap and concurrency budget.
 #[derive(Clone)]
 pub struct RemoteFetcher {
     #[cfg(any(feature = "netfetch", feature = "smolweb"))]
@@ -226,7 +196,6 @@ pub struct RemoteFetcher {
 }
 
 impl RemoteFetcher {
-    /// A fetcher with its own HTTP cache, redirect cap and concurrency budget.
     pub fn new(policy: ResourceFetchPolicy) -> Self {
         #[cfg(not(any(feature = "netfetch", feature = "smolweb")))]
         let _ = policy;
@@ -244,9 +213,6 @@ impl RemoteFetcher {
         }
     }
 
-    /// Configure native request and response-line allowances. Body and total
-    /// deadline remain those of the host's ResourceFetchPolicy. Native protocol
-    /// ceilings still apply, and smolweb redirects remain unfollowed.
     #[cfg(feature = "smolweb")]
     pub fn with_smolweb_request_limits(
         mut self,
@@ -258,9 +224,6 @@ impl RemoteFetcher {
         self
     }
 
-    /// One process-shared fetcher under the default policy, so document loads
-    /// and every shared-resource resolver pass reuse the same cache, redirect
-    /// cap and concurrency budget.
     pub fn shared() -> Self {
         static SHARED: OnceLock<RemoteFetcher> = OnceLock::new();
         SHARED
@@ -337,13 +300,6 @@ impl ResourceFetcher for RemoteFetcher {
     }
 }
 
-/// Blocking smolweb GET of `url` over the errand transport, returning the response
-/// body on a success status, or `None` on a non-success status (input / redirect /
-/// failure / cert-required) or a transport error. The smolweb branch of
-/// [`RemoteFetcher`]; mirrors `http_get_bytes`,
-/// bridging errand's async `fetch` onto the sync `ResourceFetcher` through the shared
-/// runtime. The caller surfaces the `None` as a clean load error rather than painting
-/// a protocol error line as a document, matching the http path's non-2xx handling.
 #[cfg(feature = "smolweb")]
 fn smolweb_get_response(
     url: &str,
@@ -352,11 +308,6 @@ fn smolweb_get_response(
     header_line_bytes: usize,
 ) -> Option<ResourceResponse> {
     let parsed = url::Url::parse(url).ok()?;
-    // The shared-site plan (2026-10-20_shared_site_model_plan.md) requires
-    // explicit Submit for Titan and Spartan query/data exchanges. This is
-    // the same host read-admission rule as mere-fetch's redirect-hop guard;
-    // keep this tiny predicate local rather than adding a fetch dependency.
-    // Refuse before either trust setup or the general-purpose transport.
     if parsed.scheme() == "titan" || (parsed.scheme() == "spartan" && parsed.query().is_some()) {
         return None;
     }
@@ -386,9 +337,6 @@ fn smolweb_get_response(
         .ok()?
         {
             Ok(resp) if resp.status == errand::Status::Success => {
-                // These are host representation tags, not wire MIME fields.
-                // Match mere-fetch's existing carrier policy so a synthetic
-                // text/plain Finger reply keeps its literal native lane.
                 let content_type = match errand::Scheme::parse(parsed.scheme()) {
                     Some(errand::Scheme::Finger) => Some("text/x-finger".to_string()),
                     Some(errand::Scheme::Nex) => Some("application/x-nex".to_string()),
@@ -407,12 +355,6 @@ fn smolweb_get_response(
     })
 }
 
-/// Install an [`errand::InMemoryTofu`] once for the process, so gemini certificate
-/// pins persist across requests in a session: a first contact is trusted-on-first-use
-/// and a later mismatch (a possible MITM or a key rotation) surfaces as a failed load
-/// rather than a silent re-pin. Without this errand defaults to accept-any
-/// (`PermissiveTofu`); the reference shell opts into real pinning. A durable on-disk
-/// store is a later rung.
 #[cfg(feature = "smolweb")]
 fn install_tofu() {
     use std::sync::OnceLock;

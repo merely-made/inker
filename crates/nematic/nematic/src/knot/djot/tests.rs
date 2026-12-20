@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for the djot knot parser / serializer (design doc §10).
-
 use super::*;
 
-/// Extract the first [`InlineSpan::Link`] in the first paragraph of `body` as
-/// `(url, predicate, display-text)`.
 fn first_link(body: &str) -> (String, Option<String>, String) {
     let blocks = parse_djot_knot_body(body);
     let spans = blocks
@@ -56,7 +46,6 @@ fn inline_link_sits_between_text_runs() {
     let Block::Paragraph { spans } = blocks.first().expect("paragraph") else {
         panic!("expected paragraph, got {blocks:?}");
     };
-    // Text-before, the link span, text-after.
     assert!(matches!(spans.first(), Some(InlineSpan::Text(t)) if t == "see "));
     assert!(matches!(spans.last(), Some(InlineSpan::Text(t)) if t == " now"));
     let link = spans.iter().find_map(|s| match s {
@@ -134,7 +123,6 @@ fn renders_native_djot_without_adopting_private_frontmatter() {
 
 #[test]
 fn description_list_becomes_metadata_rows() {
-    // Djot description-list syntax: `: term` then an indented definition.
     let blocks = parse_djot_knot_body(": Trust\n\n  tofu\n\n: Login\n\n  alice\n");
     assert_eq!(
         blocks,
@@ -200,7 +188,6 @@ fn feed_entry_div_reads_attributes() {
     );
 }
 
-/// Every `InlineSpan::Link` directly inside `spans`, as `(url, predicate)`.
 fn link_pairs(spans: &[InlineSpan]) -> Vec<(String, Option<String>)> {
     spans
         .iter()
@@ -211,10 +198,6 @@ fn link_pairs(spans: &[InlineSpan]) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-/// Regression: the inline-rewrite pass used to rebuild paragraph links with
-/// `predicate: None` while headings kept theirs, so `inker::link_statements`
-/// saw nothing for any djot paragraph. Heading link = control, plain link =
-/// the `None` case that must stay `None`.
 #[test]
 fn link_predicates_survive_the_inline_rewrite_pass() {
     let body = concat!(

@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Spartan engine — body-shape parser for Spartan (`spartan://`), a
-//! deliberately-simpler sibling of Gemini (<https://spartan.mozz.us>).
-//!
-//! A Spartan transaction is a single request line plus an optional upload
-//! block, answered by a status line and a content-typed body. Building and
-//! sending the request is the host transport's job; this engine receives
-//! the response body with the declared content-type already in
-//! [`EngineInput::content_type`] when known.
-//!
-//! Body content-type → delegate:
-//!
-//! - `text/gemini` (the Spartan default) → [`crate::GemtextEngine`]
-//! - `text/markdown` / `text/x-markdown` → [`crate::MarkdownEngine`]
-//!
-//! Spartan has no signature/envelope layer (that is Scroll's concern), so
-//! the engine adds no integrity diagnostic; trust defaults to `Unknown`.
-
 use inker::{
     DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError, EngineInput,
 };
@@ -29,11 +6,8 @@ use errand::parse::spartan::{SpartanLine, parse as parse_spartan};
 
 use crate::{MarkdownEngine, gemtext::Lowering};
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.spartan";
 
-/// Spartan body engine. Owns inner gemtext / markdown engines for body
-/// dispatch.
 pub struct SpartanEngine {
     markdown: MarkdownEngine,
 }
@@ -97,8 +71,6 @@ impl Engine for SpartanEngine {
             },
         };
 
-        // Re-tag provenance so consumers see "nematic.spartan" as the
-        // source kind while the inner engine ID stays visible as the label.
         doc.provenance = DocumentProvenance {
             source_kind: Some(self.engine_id().to_string()),
             canonical_uri: Some(input.address.clone()),

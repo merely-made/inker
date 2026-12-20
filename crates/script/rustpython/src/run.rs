@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One eval: an interpreter, a scope over the engine's globals and host
-//! functions, and the run under fuel and heap limits.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -20,10 +11,8 @@ use script_engine_api::{HostFunction, ScriptValue, ValueError};
 use crate::PyValueEngine;
 use crate::convert::{describe, from_py, to_py};
 
-/// The name compiled sources carry in tracebacks.
 const SOURCE_NAME: &str = "<python rule>";
 
-/// Builtins a rule does not get.
 const WITHHELD: [&str; 11] = [
     "__import__",
     "open",
@@ -39,17 +28,10 @@ const WITHHELD: [&str; 11] = [
 ];
 
 thread_local! {
-    /// Leaked, never dropped: an interpreter dropped while the thread's
-    /// locals are torn down reaches RustPython's own thread-locals after
-    /// they are gone, and panics. One interpreter per thread that has run an
-    /// eval stays allocated after that thread ends.
     static INTERPRETER: Cell<Option<&'static Interpreter>> = const { Cell::new(None) };
-    /// Set while this thread's interpreter runs an eval, so an eval started
-    /// from inside a host function gets an interpreter of its own.
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// An interpreter with the withheld builtins taken out once.
 fn sandboxed() -> Interpreter {
     let interpreter = Interpreter::without_stdlib(Settings::default());
     interpreter.enter(|vm| {
@@ -90,8 +72,6 @@ pub(crate) fn on_this_thread(
     result
 }
 
-/// Host-side errors raised through Python, matched back by identity so a
-/// script that catches one and raises it again still reports the host's.
 type Carried = Rc<RefCell<Vec<(PyBaseExceptionRef, ValueError)>>>;
 
 fn carry(vm: &VirtualMachine, carried: &Carried, error: ValueError) -> PyBaseExceptionRef {
@@ -122,10 +102,6 @@ fn host_call(
     to_py(vm, &returned, 0).map_err(|e| carry(vm, carried, e))
 }
 
-/// Fresh globals over a copy of the sandboxed builtins. The copy matters
-/// twice: a script that edits its builtins edits only its own, and a scope
-/// whose builtins are not the VM's own dict never takes the import cache's
-/// shortcut past the missing `__import__`.
 fn scope(
     engine: &PyValueEngine,
     vm: &VirtualMachine,

@@ -1,19 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit, bounded traversal of supplied content and engine-generated graphs.
-//!
-//! The provider observes a reference; a selector proposes an index into the
-//! admitted frontier; the goal assessor decides whether the query is satisfied.
-//! None of these seams requires a URL, transport, graph store or inference model.
-
 use std::collections::HashMap;
 
-/// A source-owned content reference. A version is part of traversal identity;
-/// it is not an observation ID or a promise of byte-for-byte equivalence.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ContentRef {
     pub source_id: String,
@@ -31,7 +17,6 @@ impl ContentRef {
     }
 }
 
-/// User/application intent, supplied to both selection and goal assessment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TraversalGoal {
     pub query: String,
@@ -39,12 +24,9 @@ pub struct TraversalGoal {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TraversalPolicy {
-    /// Total provider calls, including failures and shorter-path reobservations.
     pub max_nodes: usize,
     pub max_depth: u32,
-    /// Maximum outgoing references admitted from one observation.
     pub max_fanout: usize,
-    /// Maximum pending references. Excess candidates are reported as omissions.
     pub max_pending: usize,
 }
 
@@ -65,8 +47,6 @@ pub struct TraversalCandidate {
     pub depth: u32,
 }
 
-/// One provider observation. Its receipt ID stays separate from source identity
-/// and version; links can address other sources or engine-generated results.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentObservation<T> {
     pub observation_id: String,
@@ -104,8 +84,6 @@ pub struct ObservationFailure<E> {
     pub error: E,
 }
 
-/// Omitted candidates remain visible in the receipt rather than masquerading as
-/// complete coverage. Depth/fanout/pending bounds never grant more authority.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TraversalOmissions {
     pub depth: usize,
@@ -123,19 +101,10 @@ pub struct TraversalReport<T, E> {
     pub omissions: TraversalOmissions,
 }
 
-/// Select the oldest admitted candidate. A caller can instead rank candidates
-/// with local heuristics or inference. Selection can only choose an admitted
-/// index and cannot enlarge the policy, add candidates, or initiate fetching.
 pub fn breadth_first(_: &TraversalGoal, candidates: &[TraversalCandidate]) -> Option<usize> {
     (!candidates.is_empty()).then_some(0)
 }
 
-/// Run one explicitly requested traversal. The host/provider retains observation
-/// and compute policy. Cancellation is checked before and after each synchronous
-/// provider call; an in-progress engine operation must be bounded by its owner.
-/// A strictly shorter admitted path updates a pending candidate or reobserves a
-/// visited reference, so goal ranking cannot make a valid shallow path disappear.
-/// Every repeat consumes the node budget and preserves its own observation receipt.
 pub fn run_traversal<T, E>(
     seeds: impl IntoIterator<Item = ContentRef>,
     goal: &TraversalGoal,
@@ -154,8 +123,6 @@ pub fn run_traversal<T, E>(
         stop: TraversalStop::Exhausted,
         omissions: TraversalOmissions::default(),
     };
-    // Only a bounded prefix of seed input is consumed. This also permits callers
-    // to supply generated seed iterators without requiring an unbounded scan.
     let mut seeds = seeds.into_iter();
     for reference in seeds.by_ref().take(policy.max_pending) {
         if best_depths.insert(reference.clone(), 0).is_none() {
@@ -168,8 +135,6 @@ pub fn run_traversal<T, E>(
         }
     }
 
-    // This count is a lower bound for an unconsumed generated seed tail. Exact
-    // counting could itself require unbounded provider computation.
     if seeds.next().is_some() {
         report.omissions.pending += 1;
     }

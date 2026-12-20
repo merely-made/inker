@@ -1,26 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Markdown engine.
-//!
-//! Parses CommonMark via [`pulldown_cmark`] and emits an [`EngineDocument`]
-//! made of portable blocks and inline spans. No layout, no rendering — that's
-//! `platen`'s job. No network, no I/O — that's the host's job. The engine is
-//! a pure transform from markdown bytes to a host-neutral document model.
-
 use inker::{
     Block, DocumentProvenance, DocumentTrustState, Engine, EngineDocument, EngineError,
     EngineInput, InlineSpan, inline_text,
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 
-/// Stable engine identifier.
 pub const ENGINE_ID: &str = "nematic.markdown";
 
-/// CommonMark engine.
 pub struct MarkdownEngine;
 
 impl MarkdownEngine {
@@ -100,8 +85,6 @@ impl Engine for MarkdownEngine {
                 .content_type
                 .clone()
                 .unwrap_or_else(|| "text/markdown".to_string()),
-            // CommonMark has no in-band language declaration. The host
-            // supplies a lang during projection if it knows one.
             lang: None,
             provenance: DocumentProvenance::for_engine(self.engine_id(), &input.address),
             trust: DocumentTrustState::Unknown,
@@ -114,23 +97,10 @@ impl Engine for MarkdownEngine {
 
 #[derive(Default)]
 struct Converter {
-    /// Top-level blocks in document order. When a container block (Quote,
-    /// List, Item) is open, completed leaf blocks accumulate into the
-    /// container's frame instead.
     root_blocks: Vec<Block>,
-    /// Stack of currently-open block containers and the children they have
-    /// accumulated so far.
     block_stack: Vec<BlockFrame>,
-    /// Stack of inline contexts. Each frame is the span list being built for
-    /// either a text-accepting block (Heading/Paragraph) or a nested inline
-    /// container (Emphasis/Strong/Link). The top frame is where new
-    /// text/code/break events append.
     inline_stack: Vec<Vec<InlineSpan>>,
-    /// When inside a Link's contents, this records the link metadata waiting
-    /// to be combined with the inline frame on End(Link).
     link_stack: Vec<LinkBuilder>,
-    /// Depth of any Image we're currently inside; while > 0 we discard URL
-    /// and title and only keep the alt text via the inline stack.
     image_depth: u32,
 }
 
@@ -140,12 +110,10 @@ struct LinkBuilder {
 }
 
 enum BlockFrame {
-    /// Leaf text-accepting block currently collecting inline spans.
     Heading {
         level: u8,
     },
     Paragraph,
-    /// Container blocks: hold completed children.
     Quote {
         children: Vec<Block>,
     },
@@ -172,9 +140,6 @@ impl Converter {
             Event::SoftBreak => self.push_inline(InlineSpan::SoftBreak),
             Event::HardBreak => self.push_inline(InlineSpan::LineBreak),
             Event::Rule => self.attach_block(Block::Rule),
-            // HTML, footnotes, tables, task-list markers, math, definition
-            // lists, and metadata blocks are dropped in v1. They emit no
-            // text and produce no portable block.
             Event::Html(_)
             | Event::InlineHtml(_)
             | Event::FootnoteReference(_)
@@ -223,20 +188,12 @@ impl Converter {
                 self.block_stack.push(BlockFrame::Item {
                     children: Vec::new(),
                 });
-                // Tight-list items emit Text events directly under Item with
-                // no enclosing Paragraph tag; open an inline frame so those
-                // spans are captured. Loose-list items push their own frame
-                // at Tag::Paragraph and ignore this one.
                 self.inline_stack.push(Vec::new());
             },
             Tag::Emphasis | Tag::Strong => {
                 self.inline_stack.push(Vec::new());
             },
             Tag::Strikethrough | Tag::Superscript | Tag::Subscript => {
-                // Strikethrough / superscript / subscript lower to a no-op
-                // wrapper for v1: the inline model has no variant for them,
-                // but losing the inner text would be worse than losing the
-                // styling.
                 self.inline_stack.push(Vec::new());
             },
             Tag::Link {
@@ -249,17 +206,9 @@ impl Converter {
                 self.inline_stack.push(Vec::new());
             },
             Tag::Image { .. } => {
-                // Render images by extracting alt text only (lossy v1). We
-                // push an inline frame to collect the alt text, then on
-                // End(Image) pop and emit the concatenated text as a plain
-                // Text span — preserves the alt's words without committing
-                // to an inline image span variant yet.
                 self.image_depth = self.image_depth.saturating_add(1);
                 self.inline_stack.push(Vec::new());
             },
-            // Tables, definition lists, footnotes, HTML blocks, and metadata
-            // blocks are dropped in v1. We still push a no-op frame so the
-            // matching End event balances.
             Tag::Table(_)
             | Tag::TableHead
             | Tag::TableRow
@@ -309,9 +258,6 @@ impl Converter {
             TagEnd::Item => {
                 let item_spans = self.inline_stack.pop().unwrap_or_default();
                 if let Some(BlockFrame::Item { mut children }) = self.block_stack.pop() {
-                    // Capture any spans collected at the Item frame level —
-                    // i.e. tight-list items where pulldown-cmark emitted
-                    // inline content with no Paragraph tag wrapping it.
                     if !item_spans.is_empty() {
                         children.push(Block::Paragraph { spans: item_spans });
                     }
@@ -329,7 +275,6 @@ impl Converter {
                 self.push_inline(InlineSpan::Strong(spans));
             },
             TagEnd::Strikethrough | TagEnd::Superscript | TagEnd::Subscript => {
-                // Lower to inner spans (see Start handler).
                 let spans = self.inline_stack.pop().unwrap_or_default();
                 for span in spans {
                     self.push_inline(span);
@@ -371,8 +316,6 @@ impl Converter {
     }
 
     fn push_text(&mut self, text: String) {
-        // Inside a code block, text events accumulate into the block's
-        // verbatim buffer rather than the inline stack.
         if let Some(BlockFrame::CodeBlock { text: buffer, .. }) = self.block_stack.last_mut() {
             buffer.push_str(&text);
             return;
@@ -385,11 +328,6 @@ impl Converter {
             top.push(span);
             return;
         }
-        // No inline frame open — the span has nowhere to attach. This means
-        // pulldown-cmark emitted inline content under a block-stack frame
-        // we're not handling (a previous occurrence: tight-list items, fixed
-        // by opening an inline frame on Tag::Item). Trace it so the next
-        // occurrence is loud, not silent.
         tracing::warn!(
             ?span,
             block_stack_depth = self.block_stack.len(),
@@ -408,8 +346,6 @@ impl Converter {
                 | BlockFrame::Paragraph
                 | BlockFrame::List { .. }
                 | BlockFrame::CodeBlock { .. } => {
-                    // These are not container blocks for *other* blocks; keep
-                    // walking outward.
                     continue;
                 },
             }

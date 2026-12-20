@@ -1,8 +1,4 @@
-//! Input vocabulary: pointer, mouse, keyboard, drag and focus.
-
 use super::*;
-
-// ── Input vocabulary ───────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PhysicalPosition {
@@ -43,7 +39,6 @@ pub struct KeyboardModifiers {
     pub meta: bool,
 }
 
-/// A wheel gesture with its actual modifier state. Deltas and position are physical pixels.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SurfaceWheelEvent {
     pub position: PhysicalPosition,
@@ -51,8 +46,6 @@ pub struct SurfaceWheelEvent {
     pub modifiers: KeyboardModifiers,
 }
 
-/// The Pointer Events `pointerType` values. `Unknown` represents the empty
-/// string or a device kind the host cannot identify; it must not be guessed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PointerType {
     Mouse,
@@ -61,7 +54,6 @@ pub enum PointerType {
     Unknown,
 }
 
-/// Native contact phases from which the engine fires DOM Pointer Events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PointerPhase {
     Down,
@@ -70,8 +62,6 @@ pub enum PointerPhase {
     Cancel,
 }
 
-/// Pointer Events `buttons` bitmask. Values follow the DOM allocation rather
-/// than a backend's native flag values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PointerButtons(pub u16);
 
@@ -96,9 +86,6 @@ impl std::ops::BitOr for PointerButtons {
     }
 }
 
-/// Hardware-neutral input following the W3C Pointer Events fields. Optional
-/// sensor values distinguish "not reported by the host" from a real zero;
-/// the engine applies the specification's DOM defaults when it dispatches.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PointerEvent {
     pub pointer_id: i32,
@@ -106,29 +93,20 @@ pub struct PointerEvent {
     pub is_primary: bool,
     pub phase: PointerPhase,
     pub position: PhysicalPosition,
-    /// The button whose state changed for Down/Up, if any.
     pub button: Option<MouseButton>,
-    /// All buttons held after this native event.
     pub buttons: PointerButtons,
-    /// Contact geometry in CSS-pixel shape, expressed here in physical pixels
-    /// at the host boundary. Engines perform their normal device-scale mapping.
     pub width: f32,
     pub height: f32,
     pub pressure: Option<f32>,
     pub tangential_pressure: Option<f32>,
-    /// Degrees in the Pointer Events `-90..=90` convention.
     pub tilt_x: Option<f32>,
     pub tilt_y: Option<f32>,
-    /// Clockwise degrees in `0..=359`.
     pub twist: Option<f32>,
-    /// Radians in the Pointer Events conventions.
     pub altitude_angle: Option<f32>,
     pub azimuth_angle: Option<f32>,
     pub modifiers: KeyboardModifiers,
 }
 
-/// Standard drag effects shared by HTML `DataTransfer.effectAllowed` and the
-/// host toolkit. Backend-only effects do not enter this mask.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DragOperationSet(pub u8);
 
@@ -151,10 +129,6 @@ impl std::ops::BitOr for DragOperationSet {
     }
 }
 
-/// One HTML `DataTransferItem`. The enum makes the standard `kind` value
-/// (`string` or `file`) structural, while `mime_type` carries its lowercase
-/// type string. A file path is host-private transport data, not page-visible
-/// identity.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DataTransferItem {
     String {
@@ -182,28 +156,21 @@ pub enum DragPhase {
     Drop,
 }
 
-/// One host-to-page HTML drag lifecycle event. HTML exposes one `DataTransfer`
-/// throughout the drag; engines may only materialize its native payload on
-/// Enter, but the allowed effects remain available for every phase.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DragEvent {
     pub phase: DragPhase,
     pub position: PhysicalPosition,
     pub modifiers: KeyboardModifiers,
-    /// DOM `MouseEvent.buttons` bitfield inherited by `DragEvent`.
     pub buttons: PointerButtons,
     pub data_transfer: DataTransfer,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KeyboardEvent {
-    /// Host-framework virtual key code (gpui key code on the main path).
     pub key_code: u32,
-    /// Hardware scan code; zero when absent.
     pub scan_code: u32,
     pub modifiers: KeyboardModifiers,
     pub pressed: bool,
-    /// Composed text for printable keys; `None` for non-printable and key-up.
     pub text: Option<String>,
 }
 
@@ -215,32 +182,18 @@ pub enum FocusReason {
     Programmatic,
 }
 
-/// One step of an OS text composition, delivered to the focused page.
-///
-/// A producer draws the in-progress text itself. `selection` is a range of
-/// Unicode scalar values within `text`, not bytes; `None` places the caret at
-/// the end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SurfaceImeEvent {
-    /// Set or replace the in-progress composition.
     Preedit {
         text: String,
         selection: Option<(u32, u32)>,
     },
-    /// Commit `text`, replacing any composition; with none, insert it.
     Commit(String),
-    /// End the composition and keep its text.
     Finish { keep_selection: bool },
-    /// Abandon the composition.
     Cancel,
 }
 
 impl SurfaceImeEvent {
-    /// Translate the session's UTF-8 byte range to scalar offsets. Enabling
-    /// the OS input method alone produces no text or composition.
-    ///
-    /// # Errors
-    /// Invalid byte boundary, out-of-range selection or scalar index overflow.
     pub fn from_session(ime: crate::SessionIme) -> Result<Option<Self>, SurfaceError> {
         use crate::SessionIme;
         Ok(Some(match ime {
@@ -266,11 +219,6 @@ impl SurfaceImeEvent {
         }))
     }
 
-    /// For engines whose native composition range counts UTF-16 code units.
-    /// Never clamp an out-of-range selection or reorder its endpoints.
-    ///
-    /// # Errors
-    /// Invalid scalar index or UTF-16 offset overflow.
     pub fn preedit_utf16(
         text: &str,
         selection: Option<(u32, u32)>,
@@ -297,7 +245,6 @@ impl SurfaceImeEvent {
     }
 }
 
-/// A rectangle in the surface's own physical pixels, origin top-left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceRect {
     pub x: i32,
@@ -306,11 +253,8 @@ pub struct SurfaceRect {
     pub height: u32,
 }
 
-/// Where the text being composed sits, for placing an OS candidate window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceImeComposition {
     pub bounds: SurfaceRect,
-    /// Native selection reported by the engine, in UTF-16 code units.
-    /// It is not an index into a previously sent preedit string.
     pub selection: (u32, u32),
 }

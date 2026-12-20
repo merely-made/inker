@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Source-preserving Micron syntax. Presentation and network effects are separate.
-//!
-//! The reference is the stock NomadNet 1.4.2 in-app Guide, observed through its
-//! terminal UI. See the adjacent capture manifest for evidence and open cases.
-
 use std::collections::HashSet;
 
 const CONTROL: char = '\u{60}';
@@ -34,9 +23,7 @@ pub struct Style {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkEffect {
-    /// Pipes selecting submitted fields and fixed `key=value` variables.
     RequestSelectors(String),
-    /// The Guide's external-page anchor modifier, `anchor=name`.
     Anchor(String),
 }
 
@@ -69,8 +56,6 @@ pub enum Span {
     Link {
         label: String,
         target: String,
-        /// A preserved modifier. Interpretation and serialization belong to a
-        /// reviewed request, never an ordinary navigation URL.
         effect: Option<LinkEffect>,
         style: Style,
     },
@@ -89,7 +74,6 @@ pub enum Span {
         options: Vec<String>,
         source: String,
     },
-    /// Preserve an unqualified or malformed control without giving it effects.
     Unsupported(String),
 }
 
@@ -128,7 +112,6 @@ pub struct Line {
     pub spans: Vec<Span>,
     pub section_depth: usize,
     pub alignment: Alignment,
-    /// Style entering the line, including a table's first cell.
     pub style: Style,
 }
 
@@ -138,8 +121,6 @@ pub struct Document {
     pub lines: Vec<Line>,
 }
 
-/// Parse controls while retaining the physical source for diagnostics and
-/// authoring. This function performs no fetches, submissions or filesystem IO.
 pub fn parse(source: &str) -> Document {
     let mut document = Document {
         source: source.to_owned(),
@@ -159,11 +140,8 @@ pub fn parse(source: &str) -> Document {
                 document.lines.push(opening);
             } else {
                 body.push_str(physical);
-                // Inline controls inside cells participate in document state,
-                // as confirmed by the independent table/state capture.
                 let mut spans = inline(source_line, &mut style);
                 register_explicit_anchors(&mut spans, &mut declared_anchors);
-                // Cell anchors stay on the table line so navigation can target it.
                 opening.spans.extend(
                     spans
                         .into_iter()
@@ -244,7 +222,6 @@ pub fn parse(source: &str) -> Document {
                 };
                 &body[markers..]
             } else {
-                // A collapse marker is only meaningful on a heading.
                 source_line
             };
             line.spans = inline(body, &mut style);
@@ -262,7 +239,6 @@ pub fn parse(source: &str) -> Document {
         document.lines.push(line);
     }
     if let Some((mut opening, body)) = table {
-        // A missing closing delimiter is not silently repaired into a table.
         opening
             .spans
             .push(Span::Unsupported(format!("{}\n{body}", opening.source)));

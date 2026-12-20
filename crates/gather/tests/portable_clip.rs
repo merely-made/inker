@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 #![cfg(all(feature = "portable-clip", not(target_arch = "wasm32")))]
 
 use eidetic::clip_profile::{ClipSourceV1, ClipTagV1, PortableClipV1, RetainedClipV1};
@@ -183,7 +177,6 @@ fn native_owner_exports_survive_receiver_only_disk_reopen() {
             .unwrap();
             assert_eq!(body.0, expected);
         }
-        // This is a playable voice body, while its recording remains a reference.
         assert_eq!(&note_package.payloads[0].bytes[..4], b"RIFF");
         assert_eq!(note_package.payloads.len(), 1);
     });
@@ -429,8 +422,6 @@ fn tag_attribution_and_native_anchor_refusals_survive_adapters() {
     });
 }
 
-// Wiring double only. AEAD and epoch rotation remain qualified by Eidetic and
-// Pandect's existing sealing tests, not by this reversible transformation.
 struct WiringSealer;
 impl eidetic::PayloadSealer for WiringSealer {
     fn seal(&self, _: &Hash, bytes: &[u8]) -> eidetic::Result<(Vec<u8>, eidetic::SealedBlobRef)> {

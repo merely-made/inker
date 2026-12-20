@@ -1,14 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! Retained smolweb documents through Genet's engine-native document path.
-//!
-//! Nematic parses protocol content into an [`inker::EngineDocument`].
-//! `document-canvas` owns layout, visible-band derivation, link regions, and
-//! PaintList lowering. This module retains that packet plus viewport scroll
-//! and exposes the existing session API to Pelt and Mere.
-
 use document_canvas::{DictionaryBlob, SegmenterDictionaries};
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -33,17 +22,9 @@ use netrender::Scene;
 mod a11y;
 pub(crate) use a11y::NodeIds as AccessibilityNodeIds;
 
-// The smolweb palette and theme are the lanes' own (engine split D16, D19);
-// engine-native callers may configure [`DocumentStyleSheet`] directly through
-// [`SmolwebDocument::from_document`].
 mod palette;
 pub use palette::{ModeProfile, SmolwebPalette, SmolwebTheme};
 
-/// Host policy for promoting image-shaped gemtext links into inline images.
-///
-/// The generic Genet lane defaults this off: gemtext specifies links, while
-/// embedding them is a browser presentation choice. Product hosts opt in at
-/// engine registration and retain explicit fetch and decode budgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SmolwebInlineMediaPolicy {
     pub enabled: bool,
@@ -73,18 +54,14 @@ impl Default for SmolwebInlineMediaPolicy {
     }
 }
 
-/// A retained engine document, its document-canvas layout, and host viewport.
 pub struct SmolwebDocument {
     document: Arc<EngineDocument>,
-    /// Supplied response MIME, distinct from the lowerer's canonical output type.
     source_content_type: Option<String>,
     style: DocumentStyleSheet,
     reading: Option<crate::ReadingPreferences>,
     find: crate::reading_find::ReadingFind,
     pending_reading: Option<crate::ReadingAnchor>,
     background: [f32; 4],
-    /// The theme this appearance's colors came from, when it was built from
-    /// one, and the host mode they were derived under.
     theme: Option<SmolwebTheme>,
     color_mode: ModeProfile,
     images: HashMap<String, DecodedImage>,
@@ -92,53 +69,32 @@ pub struct SmolwebDocument {
     layout: Option<LaidOutDocument>,
     fonts: Vec<Vec<u8>>,
     generic_fonts: Vec<(String, Vec<u8>)>,
-    /// Segmenter dictionaries the host has loaded; shared, never fetched here.
     dictionaries: Vec<DictionaryBlob>,
     size: (u32, u32),
     scroll_x: f32,
     scroll_y: f32,
-    /// A semantic snapshot is only meaningful after the layout has crossed a
-    /// completed presentation boundary. Layout may exist earlier for sizing or
-    /// hit-testing, but that is not an a11y publication event.
     presented: bool,
-    /// The reader's fold overrides, keyed by heading so they survive
-    /// re-lowering (plan decision 10). Session-only.
     folds: FoldState,
-    /// Keyboard focus, never a block or region index.
     focus: Option<Focus>,
-    /// In-page activations the host has not drained.
     in_page: Vec<InPageNavigation>,
-    /// A reveal requested before any layout, applied by the first one.
     pending_reveal: Option<usize>,
-    /// Counts layouts built, so the accessibility projection's revision
-    /// changes with every new geometry.
     layout_generation: u64,
-    /// Last paint admission refusal for the infallible document-session API.
     last_render_error: Option<String>,
 }
 
-/// One in-page activation, queued for the host to drain and reflect in its
-/// address (plan decision 1). The session never touches address or history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InPageNavigation {
-    /// A declared name resolving to `block`; `None` leaves the address alone.
     pub fragment: Option<String>,
-    /// The revealed top-level block, in the document current when queued.
     pub block: usize,
 }
 
-/// A keyboard focus stop, keyed to survive relayout, toggles and streaming.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Focus {
     Fold(FoldKey),
-    /// Network and in-page links share one identity counter.
     Link(SemanticInteractionId),
-    /// Submissions carry no identity: their target and occurrence.
     Submit(String, usize),
 }
 
-/// One visible logical link recovered from the retained document-canvas
-/// packet. This stays crate-local: Reader owns the public snapshot shape.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RetainedAccessibleLink {
     pub identity: SemanticInteractionId,
@@ -147,9 +103,6 @@ pub(crate) struct RetainedAccessibleLink {
     pub rects: Vec<[f32; 4]>,
 }
 
-/// Collect image resources from every structural block shape in document
-/// order. Keeping this traversal shared ensures discovery, admission, and
-/// replacement retention agree about which images belong to the document.
 fn image_urls(blocks: &[Block]) -> Vec<String> {
     fn visit(blocks: &[Block], seen: &mut HashSet<String>, urls: &mut Vec<String>) {
         for block in blocks {
@@ -177,8 +130,6 @@ fn image_urls(blocks: &[Block]) -> Vec<String> {
     urls
 }
 
-/// The scroll offset that brings `start..end` into a viewport of `extent`,
-/// moving as little as possible.
 fn into_view(scroll: f32, start: f32, end: f32, extent: f32) -> f32 {
     if start < scroll {
         start
@@ -237,9 +188,6 @@ fn image_link(block: &Block) -> Option<(String, String)> {
     Some((url.clone(), inline_text(spans)))
 }
 
-/// `url` without its fragment: a fragment names a place in the document and is
-/// never sent. The engine still sees the whole address, so a feed can render
-/// the entry a fragment names (smolweb fidelity plan WS4, R4).
 #[cfg(feature = "smolweb")]
 fn without_fragment(url: &str) -> &str {
     url.split_once('#').map_or(url, |(base, _)| base)
@@ -293,8 +241,6 @@ fn lower(input: &EngineInput) -> EngineDocument {
         .as_deref()
         .and_then(|value| value.split(';').next())
         .map(|value| value.trim().to_ascii_lowercase());
-    // MIME refinements already named by EngineRoutePolicy take precedence over
-    // the carrier. In particular a literal response is never sniffed as markup.
     let by_type: Option<Box<dyn Engine>> = match primary.as_deref() {
         Some("text/plain") => Some(Box::new(nematic::TextEngine::new())),
         Some("text/markdown" | "text/x-markdown") => Some(Box::new(nematic::MarkdownEngine::new())),
@@ -342,16 +288,6 @@ fn looks_like_feed(body: &str) -> bool {
     body.starts_with("<?xml") || body.starts_with("<rss") || body.starts_with("<feed")
 }
 
-/// The content types whose whole document is a fixed-width menu, so its body
-/// font has to be the monospace one.
-///
-/// A nex listing's text lines lower to `Preformatted` and carry ASCII art and
-/// column alignment, but its link lines lower to a `Paragraph` with a link
-/// span, because `Preformatted` holds text and cannot hold a link. Those lines
-/// would otherwise take the body serif and break the very column grid the
-/// lines above and below them establish. A gopher menu now lowers to one
-/// `Block::Menu`, which document-canvas sets in the monospace face itself; it
-/// stays listed so anything else in the document keeps the same face.
 const FIXED_WIDTH_MENU_TYPES: &[&str] = &["application/gopher-menu", "application/x-nex-listing"];
 
 fn style_for_theme(
@@ -360,21 +296,15 @@ fn style_for_theme(
     content_type: &str,
 ) -> (DocumentStyleSheet, [f32; 4]) {
     let mut style = DocumentStyleSheet::default();
-    // These values are user-facing defaults rather than host chrome. Hosts
-    // can still pass an explicit sheet through `from_document`.
     style.mono_font_family = "monospace".into();
     style.body_font_family = if FIXED_WIDTH_MENU_TYPES.contains(&content_type) {
         style.mono_font_family.clone()
     } else {
         "serif, sans-serif, monospace".into()
     };
-    // Reader, small-web and normalized document projections share a prose
-    // baseline. This does not restyle an authored HTML browser session.
     style.body_font_size = 18.0;
     style.line_height_ratio = 1.6;
     style.horizontal_padding = 24.0;
-    // About 65-75 Latin characters with the ordinary proportional faces.
-    // The layout always clamps this to the current appearance's viewport.
     style.max_content_width = Some(36.0 * style.body_font_size);
     style.roles.heading.sizes = [32.0, 26.0, 22.0, 20.0, 18.0, 18.0];
     style.roles.heading.line_height_ratio = Some(1.25);
