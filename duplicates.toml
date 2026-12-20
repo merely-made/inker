@@ -147,12 +147,12 @@ holders = [
   { holds = "0.6.4", holder = "rand 0.8.8", class = "goes with it" },
   { holds = "0.6.4", holder = "rand_chacha 0.3.1", class = "goes with it" },
   { holds = "0.9.5", holder = "rand 0.9.5", class = "goes with it" },
-  { holds = "0.9.5", holder = "rand_chacha 0.9.0", class = "drops it", newer = "0.10.0" },
+  { holds = "0.9.5", holder = "rand_chacha 0.9.0", class = "drops it", newer = "0.10.1" },
 ]
 
 [[duplicate]]
 crate = "rustc-hash"
-copies = ["1.1.0 from crates.io", "2.1.4 from crates.io"]
+copies = ["1.1.0 from crates.io", "2.1.5 from crates.io"]
 holders = [
   { holds = "1.1.0", holder = "naga 30.0.2", class = "still needs it", newer = "31.0.1" },
   { holds = "1.1.0", holder = "naga-types 30.0.2", class = "still needs it", newer = "31.0.1" },
@@ -168,7 +168,6 @@ holders = [
   { holds = "2.0.119", holder = "equator-macro 0.4.2", class = "drops it", newer = "0.6.0" },
   { holds = "2.0.119", holder = "interpolate_name 0.2.4", class = "latest" },
   { holds = "2.0.119", holder = "is-macro 0.3.8", class = "latest" },
-  { holds = "2.0.119", holder = "jni-macros 0.22.4", class = "latest" },
   { holds = "2.0.119", holder = "jni-sys-macros 0.4.1", class = "latest" },
   { holds = "2.0.119", holder = "multiversion-macros 0.8.1", class = "drops it", newer = "0.9.2" },
   { holds = "2.0.119", holder = "munge_macro 0.4.7", class = "latest" },
@@ -198,6 +197,24 @@ crate = "thiserror-impl"
 copies = ["1.0.69 from crates.io", "2.0.21 from crates.io"]
 holders = [
   { holds = "1.0.69", holder = "thiserror 1.0.69", class = "goes with it" },
+]
+
+[[duplicate]]
+crate = "windows-link"
+copies = ["0.100.0 from crates.io", "0.2.1 from crates.io"]
+holders = [
+  { holds = "0.2.1", holder = "gethostname 1.1.0", class = "latest" },
+  { holds = "0.2.1", holder = "jiff 1.1.1", class = "latest" },
+  { holds = "0.2.1", holder = "libloading 0.8.9", class = "goes with it" },
+  { holds = "0.2.1", holder = "libloading 0.9.1", class = "latest" },
+  { holds = "0.2.1", holder = "parking_lot_core 0.9.12", class = "still needs it", newer = "0.10.0" },
+  { holds = "0.2.1", holder = "windows-core 0.62.2", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-future 0.3.2", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-numerics 0.3.1", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-result 0.4.1", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-strings 0.5.1", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-sys 0.61.2", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-threading 0.2.1", class = "drops it", newer = "0.101.0" },
 ]
 
 [[duplicate]]
