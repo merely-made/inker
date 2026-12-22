@@ -5,7 +5,7 @@
 `script-rhai` is removed. `rhai` resolves in no family repository that records its resolve, and no
 other repository's manifest names it (Findings 31); that check stands in for L0's, whose inventory
 was read from source (Findings 11 to 16). L4 closed with every library function a consumer calls
-present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D43 are ruled; D30
+present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D45 are ruled; D30
 replaces D22's fence tags. D34's heap ceiling runs through didgeridoo's bounded run (D36); Knot's
 readings still carry their own copy of it.
 
@@ -522,6 +522,29 @@ outcome. D1 to D31 are in answer order.
 
   Links: area The stack · amends lua-evaluator D38 · plans lua-evaluator L2 · summary didgeridoo compiles its two Lua-source table functions only when a script first calls one.
 
+- **D44. didgeridoo is ported to gc-arena 0.7 and keeps its own byte count (Mark, 2026-12-21):**
+  Evidence: crates.io refuses a crate with a Git dependency, and D3's fork is upstream at July 2024
+  plus one patch; gc-arena dropped external allocation tracking in 0.6, which the heap ceiling reads
+  (D34, D36). Offered: publish the fork as `didgeridoo-gc-arena` and `didgeridoo-gc-arena-derive`
+  (recommended); port to gc-arena 0.7.0; leave the crates unpublished. Answer: "Port to gc-arena
+  0.7.0". What follows: didgeridoo and `genet-didge` take gc-arena from crates.io. Each Lua state
+  counts its own bytes, in didgeridoo's `memory` module; the collector is told of them as debt, so it
+  paces by bytes too. The ceilings and budgets do not change (Findings 38). Outcome: contradicts D3,
+  on the question put back.
+
+  Links: area The stack · replaces lua-evaluator D3 · plans lua-evaluator L4 · summary didgeridoo takes gc-arena from crates.io and counts its own bytes for the heap ceiling.
+
+- **D45. didgeridoo, didgeridoo-util and script-didge are published (Mark, 2026-12-21):** Evidence:
+  the three names were unclaimed on crates.io; `script-didge` needs `hest::batch`, first in hest
+  0.3.1, and an error block inker gained after 0.2.0; didgeridoo's 0.3.3 is also piccolo's latest
+  release, and D44 breaks piccolo's API. Offered, by question: hest 0.3.1 first (recommended) or not;
+  a new inker first (recommended) or ship against 0.2.0; `didgeridoo-util` too (recommended) or not;
+  0.4.0 (recommended) or 0.3.3. Answer: "publish those two regardless", then the recommended option
+  each time. What follows: hest 0.3.1 and inker 0.3.0, then `didgeridoo` 0.4.0, `didgeridoo-util`
+  0.4.0 and `script-didge` 0.0.1. Outcome: new.
+
+  Links: area The stack · draws on lua-evaluator D44 · plans lua-evaluator L1 · summary The Lua crates are on crates.io; didgeridoo numbers itself from 0.4.0, apart from piccolo.
+
 ## Open questions
 
 1. Answered 2026-11-23 (D27): Rhai already written is refused with a message, in an error block (D31).
@@ -739,6 +762,17 @@ outcome. D1 to D31 are in answer order.
     with the core libraries takes 23.5 µs (220.4 µs before) and `return 1` on it 6.3 µs (6.8);
     the fork's suite still reads 1 of 32 and its golden-script failures are the same eight.
 
+38. didgeridoo on gc-arena 0.7 (D44), measured 2026-12-21 in release against `862a3fe`, the last
+    commit on the fork of gc-arena. Under a 16 MiB ceiling, 40 scripts that keep between nothing and
+    8 MB and make garbage of ten kinds: every one that finished before still does, and three more do.
+    Six that keep what they make are still refused, at 16.8 to 17.1 MB. Memory the count misses is
+    under 1 KB plus the collector's own mark queue, as before. On the best of two runs, making string
+    garbage is 17 to 37 per cent faster, empty tables 16 per cent slower, filling tables 13 per cent
+    slower and everything else within 8 per cent.
+    A first port held interned strings by `GcWeak` as before, and let them pile up to the ceiling;
+    they are now held by address and dropped before each sweep. The eight golden-script failures of
+    Findings 37 are the checkout's CRLF line endings: with LF files the test passes.
+
 ## Progress
 
 - 2026-11-21: plan written; D1 ruled.
@@ -778,3 +812,6 @@ outcome. D1 to D31 are in answer order.
 - 2026-11-24: D39 to D42 landed: genet `335e441f9bc`, isocosm `45df1cde` (with `50da0fff`, chirograph's
   stale constructor, which a fresh resolve needed). D43 ruled and landed (didgeridoo `7ed3b9f`,
   Findings 37).
+- 2026-12-22: didgeridoo is ported, on D44 and D45 (`fc6727b`, Findings 38). Against it,
+  `script-didge` passes 82 tests, Genet's `genet-didge` 13, Knot's `knot-readings` 46, Isocosm's
+  `isocosm-system` 120 and `mesocosm-phenotype` 37, with no source change outside `genet-didge`.
