@@ -12,8 +12,13 @@ description = "Mere's fetch vocabulary and the sans-IO page load: one document's
 name = "page_load"
 path = "src/lib.rs"
 
+[features]
+wire = ["dep:serde", "dep:serde_json"]
+
 [dependencies]
 document-session-api.workspace = true
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [lints]
 workspace = true

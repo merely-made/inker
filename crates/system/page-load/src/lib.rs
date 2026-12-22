@@ -2,6 +2,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use document_session_api::HttpDocumentResponse;
 
+#[cfg(feature = "wire")]
+pub mod wire;
+
 pub type FetchRequestId = u64;
 
 static NEXT_FETCH_REQUEST: AtomicU64 = AtomicU64::new(1);
