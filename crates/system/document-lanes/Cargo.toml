@@ -16,7 +16,7 @@ path = "src/lib.rs"
 default = []
 retained-clips = ["dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
 netfetch = ["dep:netfetcher", "dep:tokio", "dep:bytes"]
-smolweb = ["dep:errand", "dep:nematic", "nematic/html-fragment", "dep:tokio"]
+smolweb = ["dep:errand", "errand/transport", "dep:nematic", "nematic/html-fragment", "dep:tokio"]
 
 [dependencies]
 uuid.workspace = true
