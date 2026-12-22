@@ -772,6 +772,8 @@ outcome. D1 to D31 are in answer order.
     A first port held interned strings by `GcWeak` as before, and let them pile up to the ceiling;
     they are now held by address and dropped before each sweep. The eight golden-script failures of
     Findings 37 are the checkout's CRLF line endings: with LF files the test passes.
+    `gc-arena-derive` 0.7.0 still asks for `synstructure` 0.13, so the duplicate D3 removed is back,
+    outside the convergence set.
 
 ## Progress
 
@@ -815,3 +817,6 @@ outcome. D1 to D31 are in answer order.
 - 2026-12-22: didgeridoo is ported, on D44 and D45 (`fc6727b`, Findings 38). Against it,
   `script-didge` passes 82 tests, Genet's `genet-didge` 13, Knot's `knot-readings` 46, Isocosm's
   `isocosm-system` 120 and `mesocosm-phenotype` 37, with no source change outside `genet-didge`.
+- 2026-12-22: D45 met. `didgeridoo` 0.4.0 and `didgeridoo-util` 0.4.0 (didgeridoo `0fb509e`) and
+  `script-didge` 0.0.1 (`5b0c2e6`) are on crates.io; Genet took the port in `68906399f8d`. A
+  project on the published crates alone refuses runaway scripts at 16 MiB and checks for wasm32.
