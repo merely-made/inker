@@ -11,9 +11,8 @@ HTML lanes, smolweb native), and **surface engines** (external GPU-texture
 producers: scrying / graft / weld). One registry pattern, one routing
 vocabulary, one a11y-capability declaration across all three.
 
-> **Home:** [`merely-made/genet`](https://github.com/merely-made/genet), at
-> `components/inker` (adopted 2026-07). The former standalone repository is archived
-> and links here.
+> **Home:** [`merely-made/inker`](https://github.com/merely-made/inker), at
+> `crates/inker/inker`.
 
 
 Inker is the right home for arbitrating among engines when several are valid
