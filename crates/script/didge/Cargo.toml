@@ -23,6 +23,7 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 
 [dev-dependencies]
 libm = { workspace = true }
+scenograph = { workspace = true, features = ["scripts"] }
 
 [lints]
 workspace = true
