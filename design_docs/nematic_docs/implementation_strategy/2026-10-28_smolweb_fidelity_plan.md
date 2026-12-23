@@ -60,7 +60,7 @@ The bounded companion (`FetchActor`: active and pending counts and an independen
 - From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:19-89`
 
 ### W1. WS1 residue
-The feed channel `ttl` (the poll-interval hint) and `image` fields; Atom links with no `rel` or `alternate` still resolve first-wins; Atom `type="xhtml"` content is not captured; enclosures are carried but not drawn; nex still lowers the old way, so the `FIXED_WIDTH_MENU_TYPES` typeface rule stays; uxtree projects no paragraph-level Submit; and gemini-protocol's `GemLine` has no prompt variant (the Spartan prompt landed as a Spartan-grammar variant instead; open question 4).
+The feed channel `ttl` (the poll-interval hint) and `image` fields; Atom links with no `rel` or `alternate` still resolve first-wins; enclosures are carried but not drawn; nex still lowers the old way, so the `FIXED_WIDTH_MENU_TYPES` typeface rule stays; uxtree projects no paragraph-level Submit; and gemini-protocol's `GemLine` has no prompt variant (the Spartan prompt landed as a Spartan-grammar variant instead; open question 4).
 - Done when: WS1's condition holds for the feed, gopher and Spartan parts already built; the items above are what the source leaves.
 - Needs: any gemini-protocol or gopher-protocol change goes through a crate release and a Mere repin, on Mark's sign-off.
 - Rulings: -
@@ -106,7 +106,9 @@ The archived native smolweb rendering plan's last tail: Mere's own host integrat
 - 2026-10-26: Armillary already provides `ResidentTasks::close_and_join` and `ActorHandle::join`; the existing fetch code retained only page tasks and detached the other task classes, which is why a compatible companion was needed rather than a change to the public enums. From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:57-62`
 - 2026-09-13: Retinue's `StringMapRequest` bounds entry count and encoded bytes, and raw requests over the link packet capacity are refused before sending. Stock captures and the activation receipt are checked in under `crates/nematic/nematic/tests/fixtures/micron/nomadnet-1.4.2/`. From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:176-182, 303-309`
 - 2026-09-16: the `C:/t` Micron scratch artifacts of 2026-09-13 were deleted, so paths into them are dead references; the acceptance stands on the tests and fixtures. Receipt artifacts now live under `Code/testing/<repo>/`. From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:375-384, 931-941`
+- 2026-12-23: a page of 200,000 nested `<div>` no longer overflows the stack in `nematic.html-fragment`, but it does not finish either. The time goes in the HTML parser and grows with the square of the depth: 5.0 s for 20,000 levels and 47.3 s for 60,000, optimized. 200,000 nested `<em>` take 146 ms.
 
 ## Progress
 
 - 2026-10-28: cut from the smolweb fidelity plan; nothing new landed.
+- 2026-12-23: Atom `type="xhtml"` bodies are captured (errand, W1), and `nematic.html-fragment` turns whatever is nested more than 512 levels deep into plain text and says so in the document's diagnostics.

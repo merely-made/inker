@@ -6,6 +6,8 @@ use inker::{
 
 pub const ENGINE_ID: &str = "nematic.html-fragment";
 
+const MAX_DEPTH: usize = 512;
+
 pub struct HtmlFragmentEngine;
 
 impl HtmlFragmentEngine {
@@ -26,12 +28,12 @@ impl Engine for HtmlFragmentEngine {
     }
 
     fn render(&self, input: &EngineInput) -> Result<EngineDocument, EngineError> {
-        let dom = StaticDocument::parse(&input.body);
+        let dom = StaticDocument::parse_fragment_source(&input.body);
         let root = find_element(&dom, dom.document_node(), "body")
             .or_else(|| dom.document_element())
             .unwrap_or_else(|| dom.document_node());
         let mut converter = Converter::new(&dom);
-        let blocks = converter.container_blocks(root);
+        let blocks = converter.container_blocks(root, 0);
         let title = find_element(&dom, dom.document_node(), "title")
             .map(|node| normalized_text(&text_content(&dom, node)))
             .filter(|title| !title.is_empty())
@@ -52,6 +54,11 @@ impl Engine for HtmlFragmentEngine {
                 if converter.removed == 1 { "" } else { "s" },
             ))
         });
+        let flattened = converter.flattened.then(|| {
+            DocumentDiagnostic::DegradedRendering(format!(
+                "flattened HTML nested more than {MAX_DEPTH} levels deep to plain text"
+            ))
+        });
 
         Ok(EngineDocument {
             address: input.address.clone(),
@@ -63,7 +70,7 @@ impl Engine for HtmlFragmentEngine {
             lang,
             provenance: DocumentProvenance::for_engine(self.engine_id(), &input.address),
             trust: DocumentTrustState::Unknown,
-            diagnostics: diagnostics.into_iter().collect(),
+            diagnostics: diagnostics.into_iter().chain(flattened).collect(),
             navigation: Default::default(),
             blocks,
         })
@@ -73,14 +80,19 @@ impl Engine for HtmlFragmentEngine {
 struct Converter<'a> {
     dom: &'a StaticDocument,
     removed: usize,
+    flattened: bool,
 }
 
 impl<'a> Converter<'a> {
     fn new(dom: &'a StaticDocument) -> Self {
-        Self { dom, removed: 0 }
+        Self {
+            dom,
+            removed: 0,
+            flattened: false,
+        }
     }
 
-    fn container_blocks(&mut self, node: StaticNodeId) -> Vec<Block> {
+    fn container_blocks(&mut self, node: StaticNodeId, depth: usize) -> Vec<Block> {
         let mut blocks = Vec::new();
         let mut inline = Vec::new();
         for child in self.dom.node(node).children() {
@@ -92,53 +104,46 @@ impl<'a> Converter<'a> {
             match element_name(self.dom, *child) {
                 Some(name) if is_block_element(name) => {
                     flush_paragraph(&mut inline, &mut blocks);
-                    self.push_block(*child, name, &mut blocks);
+                    self.push_block(*child, name, depth + 1, &mut blocks);
                 },
-                _ => self.push_inline(*child, &mut inline),
+                _ => self.push_inline(*child, depth + 1, &mut inline),
             }
         }
         flush_paragraph(&mut inline, &mut blocks);
         blocks
     }
 
-    fn push_block(&mut self, node: StaticNodeId, name: &str, out: &mut Vec<Block>) {
+    fn push_block(&mut self, node: StaticNodeId, name: &str, depth: usize, out: &mut Vec<Block>) {
+        if depth > MAX_DEPTH {
+            let mut spans = Vec::new();
+            self.push_flattened(node, &mut spans);
+            flush_paragraph(&mut spans, out);
+            return;
+        }
         match name {
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                let spans = self.inline_children(node);
-                if !spans.is_empty() {
-                    out.push(Block::Heading {
+                push_unless_empty(out, self.inline_children(node, depth), |spans| {
+                    Block::Heading {
                         level: name[1..].parse().expect("heading level"),
                         spans,
-                    });
-                }
+                    }
+                });
             },
             "p" | "figcaption" | "dt" | "dd" => {
-                let spans = self.inline_children(node);
-                if !spans.is_empty() {
-                    out.push(Block::Paragraph { spans });
-                }
+                push_unless_empty(out, self.inline_children(node, depth), |spans| {
+                    Block::Paragraph { spans }
+                });
             },
             "blockquote" => {
-                let blocks = self.container_blocks(node);
-                if !blocks.is_empty() {
-                    out.push(Block::Quote { blocks });
-                }
+                push_unless_empty(out, self.container_blocks(node, depth), |blocks| {
+                    Block::Quote { blocks }
+                });
             },
             "ul" | "ol" => {
-                let ordered = name == "ol";
-                let items = self
-                    .dom
-                    .node(node)
-                    .children()
-                    .iter()
-                    .copied()
-                    .filter(|child| element_name(self.dom, *child) == Some("li"))
-                    .map(|child| self.container_blocks(child))
-                    .filter(|item| !item.is_empty())
-                    .collect::<Vec<_>>();
-                if !items.is_empty() {
-                    out.push(Block::List { ordered, items });
-                }
+                push_unless_empty(out, self.list_items(node, depth), |items| Block::List {
+                    ordered: name == "ol",
+                    items,
+                });
             },
             "pre" => {
                 let text = text_content(self.dom, node);
@@ -147,30 +152,43 @@ impl<'a> Converter<'a> {
                 }
             },
             "hr" => out.push(Block::Rule),
-            "img" => {
-                if let Some(image) = self.image_block(node) {
-                    out.push(image);
-                }
-            },
-            "table" => {
-                if let Some(table) = self.table(node) {
-                    out.push(table);
-                }
-            },
-            _ => out.extend(self.container_blocks(node)),
+            "img" => self.push_image(node, out),
+            "table" => self.push_table(node, depth, out),
+            _ => out.extend(self.container_blocks(node, depth)),
         }
     }
 
-    fn inline_children(&mut self, node: StaticNodeId) -> Vec<InlineSpan> {
+    fn list_items(&mut self, node: StaticNodeId, depth: usize) -> Vec<Vec<Block>> {
+        let mut items = Vec::new();
+        for child in self.dom.node(node).children() {
+            if element_name(self.dom, *child) == Some("li") {
+                let item = self.container_blocks(*child, depth + 1);
+                if !item.is_empty() {
+                    items.push(item);
+                }
+            }
+        }
+        items
+    }
+
+    fn push_flattened(&mut self, node: StaticNodeId, out: &mut Vec<InlineSpan>) {
+        self.flattened = true;
+        push_text(
+            out,
+            &collect_text(self.dom, node, true, |node| self.is_dropped(node)),
+        );
+    }
+
+    fn inline_children(&mut self, node: StaticNodeId, depth: usize) -> Vec<InlineSpan> {
         let mut spans = Vec::new();
         for child in self.dom.node(node).children() {
-            self.push_inline(*child, &mut spans);
+            self.push_inline(*child, depth + 1, &mut spans);
         }
         trim_spans(&mut spans);
         spans
     }
 
-    fn push_inline(&mut self, node: StaticNodeId, out: &mut Vec<InlineSpan>) {
+    fn push_inline(&mut self, node: StaticNodeId, depth: usize, out: &mut Vec<InlineSpan>) {
         match self.dom.node(node).kind() {
             StaticNodeKind::Text(text) => push_text(out, text),
             StaticNodeKind::Element { .. } => {
@@ -179,22 +197,22 @@ impl<'a> Converter<'a> {
                     return;
                 }
                 self.note_stripped_attributes(node);
+                if depth > MAX_DEPTH {
+                    self.push_flattened(node, out);
+                    return;
+                }
                 let Some(name) = element_name(self.dom, node) else {
                     return;
                 };
                 match name {
                     "br" => out.push(InlineSpan::LineBreak),
                     "em" | "i" => {
-                        let spans = self.inline_children(node);
-                        if !spans.is_empty() {
-                            out.push(InlineSpan::Emphasis(spans));
-                        }
+                        let spans = self.inline_children(node, depth);
+                        push_unless_empty(out, spans, InlineSpan::Emphasis);
                     },
                     "strong" | "b" => {
-                        let spans = self.inline_children(node);
-                        if !spans.is_empty() {
-                            out.push(InlineSpan::Strong(spans));
-                        }
+                        let spans = self.inline_children(node, depth);
+                        push_unless_empty(out, spans, InlineSpan::Strong);
                     },
                     "code" => {
                         let text = normalized_text(&text_content(self.dom, node));
@@ -203,7 +221,7 @@ impl<'a> Converter<'a> {
                         }
                     },
                     "a" => {
-                        let spans = self.inline_children(node);
+                        let spans = self.inline_children(node, depth);
                         if let Some(url) = attribute(self.dom, node, "href").and_then(safe_url) {
                             out.push(InlineSpan::Link {
                                 url,
@@ -225,7 +243,7 @@ impl<'a> Converter<'a> {
                     },
                     _ => {
                         for child in self.dom.node(node).children() {
-                            self.push_inline(*child, out);
+                            self.push_inline(*child, depth + 1, out);
                         }
                     },
                 }
@@ -234,25 +252,25 @@ impl<'a> Converter<'a> {
         }
     }
 
-    fn image_block(&mut self, node: StaticNodeId) -> Option<Block> {
+    fn push_image(&mut self, node: StaticNodeId, out: &mut Vec<Block>) {
         let src = match attribute(self.dom, node, "src").and_then(safe_url) {
             Some(src) => src,
             None => {
                 if attribute(self.dom, node, "src").is_some() {
                     self.removed += 1;
                 }
-                return None;
+                return;
             },
         };
-        Some(Block::Image {
+        out.push(Block::Image {
             url: src,
             alt: attribute(self.dom, node, "alt")
                 .unwrap_or_default()
                 .to_string(),
-        })
+        });
     }
 
-    fn table(&mut self, node: StaticNodeId) -> Option<Block> {
+    fn push_table(&mut self, node: StaticNodeId, depth: usize, out: &mut Vec<Block>) {
         let mut table_rows = Vec::new();
         collect_named_descendants(self.dom, node, "tr", &mut table_rows);
         let mut header = Vec::new();
@@ -264,9 +282,9 @@ impl<'a> Converter<'a> {
                 match element_name(self.dom, *child) {
                     Some("th") => {
                         has_header = true;
-                        cells.push(self.inline_children(*child));
+                        cells.push(self.inline_children(*child, depth + 1));
                     },
-                    Some("td") => cells.push(self.inline_children(*child)),
+                    Some("td") => cells.push(self.inline_children(*child, depth + 1)),
                     _ => {},
                 }
             }
@@ -280,17 +298,16 @@ impl<'a> Converter<'a> {
             }
         }
         if header.is_empty() && rows.is_empty() {
-            None
-        } else {
-            let columns = header
-                .len()
-                .max(rows.iter().map(Vec::len).max().unwrap_or_default());
-            Some(Block::Table {
-                alignments: vec![TableAlignment::None; columns],
-                header,
-                rows,
-            })
+            return;
         }
+        let columns = header
+            .len()
+            .max(rows.iter().map(Vec::len).max().unwrap_or_default());
+        out.push(Block::Table {
+            alignments: vec![TableAlignment::None; columns],
+            header,
+            rows,
+        });
     }
 
     fn is_dropped(&self, node: StaticNodeId) -> bool {
@@ -356,13 +373,14 @@ fn attribute<'a>(dom: &'a StaticDocument, node: StaticNodeId, wanted: &str) -> O
 }
 
 fn find_element(dom: &StaticDocument, node: StaticNodeId, wanted: &str) -> Option<StaticNodeId> {
-    if element_name(dom, node) == Some(wanted) {
-        return Some(node);
+    let mut pending = vec![node];
+    while let Some(node) = pending.pop() {
+        if element_name(dom, node) == Some(wanted) {
+            return Some(node);
+        }
+        pending.extend(dom.node(node).children().iter().rev());
     }
-    dom.node(node)
-        .children()
-        .iter()
-        .find_map(|child| find_element(dom, *child, wanted))
+    None
 }
 
 fn collect_named_descendants(
@@ -371,32 +389,53 @@ fn collect_named_descendants(
     wanted: &str,
     out: &mut Vec<StaticNodeId>,
 ) {
-    for child in dom.node(node).children() {
-        if element_name(dom, *child) == Some(wanted) {
-            out.push(*child);
+    let mut pending = Vec::new();
+    pending.extend(dom.node(node).children().iter().rev());
+    while let Some(node) = pending.pop() {
+        if element_name(dom, node) == Some(wanted) {
+            out.push(node);
         } else {
-            collect_named_descendants(dom, *child, wanted, out);
+            pending.extend(dom.node(node).children().iter().rev());
         }
     }
 }
 
 fn text_content(dom: &StaticDocument, node: StaticNodeId) -> String {
+    collect_text(dom, node, false, |node| {
+        matches!(element_name(dom, node), Some("script" | "style" | "iframe"))
+    })
+}
+
+fn collect_text(
+    dom: &StaticDocument,
+    node: StaticNodeId,
+    spaced: bool,
+    skipped: impl Fn(StaticNodeId) -> bool,
+) -> String {
     let mut text = String::new();
-    collect_text(dom, node, &mut text);
+    let mut pending = vec![Some(node)];
+    while let Some(next) = pending.pop() {
+        let Some(node) = next else {
+            text.push(' ');
+            continue;
+        };
+        if skipped(node) {
+            continue;
+        }
+        if spaced && element_name(dom, node).is_some_and(separates_words) {
+            text.push(' ');
+            pending.push(None);
+        }
+        if let StaticNodeKind::Text(content) = dom.node(node).kind() {
+            text.push_str(content);
+        }
+        pending.extend(dom.node(node).children().iter().rev().copied().map(Some));
+    }
     text
 }
 
-fn collect_text(dom: &StaticDocument, node: StaticNodeId, out: &mut String) {
-    match dom.node(node).kind() {
-        StaticNodeKind::Text(text) => out.push_str(text),
-        StaticNodeKind::Element { name, .. }
-            if matches!(name.local.as_ref(), "script" | "style" | "iframe") => {},
-        _ => {
-            for child in dom.node(node).children() {
-                collect_text(dom, *child, out);
-            }
-        },
-    }
+fn separates_words(name: &str) -> bool {
+    matches!(name, "br" | "caption" | "td" | "th") || is_block_element(name)
 }
 
 fn is_block_element(name: &str) -> bool {
@@ -461,6 +500,12 @@ fn safe_url(raw: &str) -> Option<String> {
             | "mailto",
         ) => Some(value.to_string()),
         _ => None,
+    }
+}
+
+fn push_unless_empty<C, T>(out: &mut Vec<T>, contents: Vec<C>, wrap: impl FnOnce(Vec<C>) -> T) {
+    if !contents.is_empty() {
+        out.push(wrap(contents));
     }
 }
 

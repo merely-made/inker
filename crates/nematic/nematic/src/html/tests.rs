@@ -71,3 +71,103 @@ fn strips_active_elements_handlers_styles_and_unsafe_urls() {
     assert_eq!(doc.outgoing_links(), Vec::<&str>::new());
     assert!(!doc.diagnostics.is_empty());
 }
+
+fn nested(tags: &str, times: usize) -> String {
+    format!("{}deepest", tags.repeat(times))
+}
+
+fn render_on_a_1_mib_stack(body: String) -> EngineDocument {
+    std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(move || render(&body))
+        .expect("start a thread with a 1 MiB stack")
+        .join()
+        .expect("render on a 1 MiB stack")
+}
+
+fn keeps_the_deepest_text(doc: &EngineDocument) -> bool {
+    let mut pending = doc.walk_inline_spans();
+    while let Some(span) = pending.pop() {
+        match span {
+            InlineSpan::Text(text) if text == "deepest" => return true,
+            InlineSpan::Emphasis(spans) => pending.extend(spans),
+            _ => {},
+        }
+    }
+    false
+}
+
+fn assert_flattened(doc: &EngineDocument) {
+    assert!(keeps_the_deepest_text(doc));
+    assert_eq!(
+        doc.diagnostics,
+        [DocumentDiagnostic::DegradedRendering(
+            "flattened HTML nested more than 512 levels deep to plain text".into()
+        )]
+    );
+}
+
+#[test]
+fn deeply_nested_divs_are_flattened_to_text() {
+    assert_flattened(&render_on_a_1_mib_stack(nested("<div>", 6_000)));
+}
+
+#[test]
+fn deeply_nested_quotes_are_flattened_to_text() {
+    assert_flattened(&render_on_a_1_mib_stack(nested("<blockquote>", 6_000)));
+}
+
+#[test]
+fn deeply_nested_emphasis_is_flattened_to_text() {
+    assert_flattened(&render_on_a_1_mib_stack(nested("<em>", 20_000)));
+}
+
+#[test]
+fn nesting_up_to_the_limit_is_kept_on_a_1_mib_stack() {
+    for (tags, times) in [
+        ("<div>", 512),
+        ("<blockquote>", 512),
+        ("<ul><li>", 256),
+        ("<em>", 512),
+        ("<span>", 512),
+    ] {
+        let doc = render_on_a_1_mib_stack(nested(tags, times));
+        assert!(keeps_the_deepest_text(&doc), "{tags}");
+        assert!(doc.diagnostics.is_empty(), "{tags}: {:?}", doc.diagnostics);
+    }
+}
+
+#[test]
+fn a_quote_past_the_limit_is_text_inside_the_last_one_kept() {
+    let doc = render_on_a_1_mib_stack(nested("<blockquote>", 514));
+    assert_flattened(&doc);
+    let mut blocks = &doc.blocks;
+    let mut kept = 0;
+    while let [Block::Quote { blocks: inner }] = blocks.as_slice() {
+        blocks = inner;
+        kept += 1;
+    }
+    assert_eq!(kept, 512);
+    assert!(matches!(blocks.as_slice(), [Block::Paragraph { .. }]));
+}
+
+#[test]
+fn flattened_text_leaves_out_dropped_elements() {
+    let form = "<form><button>SECRET_BUTTON</button></form><script>SECRET_SCRIPT()</script>";
+    assert_flattened(&render_on_a_1_mib_stack(format!(
+        "{}{form}deepest",
+        "<div>".repeat(600)
+    )));
+}
+
+#[test]
+fn flattened_text_keeps_words_of_separate_blocks_apart() {
+    let doc = render_on_a_1_mib_stack(format!(
+        "{}<p>one</p>two<br>thr<b>ee</b><table><tr><td>four</td><td>five</td></tr></table>",
+        "<div>".repeat(600)
+    ));
+    assert!(matches!(
+        doc.walk_inline_spans().as_slice(),
+        [InlineSpan::Text(text)] if text == "one two three four five"
+    ));
+}
