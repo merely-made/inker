@@ -5,7 +5,7 @@
 `script-rhai` is removed. `rhai` resolves in no family repository that records its resolve, and no
 other repository's manifest names it (Findings 31); that check stands in for L0's, whose inventory
 was read from source (Findings 11 to 16). L4 closed with every library function a consumer calls
-present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D45 are ruled; D30
+present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D46 are ruled; D30
 replaces D22's fence tags. D34's heap ceiling runs through didgeridoo's bounded run (D36); Knot's
 readings still carry their own copy of it.
 
@@ -545,6 +545,17 @@ outcome. D1 to D31 are in answer order.
 
   Links: area The stack · draws on lua-evaluator D44 · plans lua-evaluator L1 · summary The Lua crates are on crates.io; didgeridoo numbers itself from 0.4.0, apart from piccolo.
 
+- **D46. didgeridoo counts memory without unsafe pointer casts, as 0.5.0 (Mark, 2026-12-22):**
+  Evidence: 0.4.0 hid the count behind a pointer cast and held interned strings and threads by raw
+  address, so a missed cleanup would be a use after free. A version without either, built and measured
+  before it was offered, puts no new script over the ceiling (Findings 39), but changes the type
+  `Context::alloc` returns. Offered: land it and publish 0.5.0, or leave it on its branch. Answer:
+  "yes, land it and publish once the consumer tests pass". What follows: `didgeridoo` 0.5.0,
+  `didgeridoo-util` 0.5.0 and `script-didge` 0.0.2; `genet-didge` changes with it. The ceilings and
+  budgets do not change. Outcome: refines D44.
+
+  Links: area The stack · draws on lua-evaluator D44, D45 · plans lua-evaluator L4 · summary didgeridoo 0.5.0 counts its memory in safe code and holds strings and threads by weak pointer.
+
 ## Open questions
 
 1. Answered 2026-11-23 (D27): Rhai already written is refused with a message, in an error block (D31).
@@ -775,6 +786,16 @@ outcome. D1 to D31 are in answer order.
     `gc-arena-derive` 0.7.0 still asks for `synstructure` 0.13, so the duplicate D3 removed is back,
     outside the convergence set.
 
+39. didgeridoo with a counted value type and weak pointers (D46), measured 2026-12-22 in release
+    against 0.4.0. Under a 16 MiB ceiling no script newly fails and two more finish. Most values are
+    8 bytes larger, so scripts that keep many tables peak 3 to 7 per cent higher; the closest one
+    that finishes peaks at 16.3 MB. Speed is within about 10 per cent on the quietest runs, with
+    short-string garbage and empty tables about 7 per cent slower. The pile-up Findings 38 met is
+    answered by counting a dead string's box until it is freed and bringing the next collection
+    forward by that much. Miri finds no undefined behaviour in either version; the heaviest table test
+    and two memory tests were too slow to finish under it. `unsafe` is left in the byte-counting
+    allocator and in the four impls that trace its containers.
+
 ## Progress
 
 - 2026-11-21: plan written; D1 ruled.
@@ -816,7 +837,10 @@ outcome. D1 to D31 are in answer order.
   Findings 37).
 - 2026-12-22: didgeridoo is ported, on D44 and D45 (`fc6727b`, Findings 38). Against it,
   `script-didge` passes 82 tests, Genet's `genet-didge` 13, Knot's `knot-readings` 46, Isocosm's
-  `isocosm-system` 120 and `mesocosm-phenotype` 37, with no source change outside `genet-didge`.
+  `isocosm-system` 120 and `mesocosm-phenotype` 31, with no source change outside `genet-didge`.
 - 2026-12-22: D45 met. `didgeridoo` 0.4.0 and `didgeridoo-util` 0.4.0 (didgeridoo `0fb509e`) and
   `script-didge` 0.0.1 (`5b0c2e6`) are on crates.io; Genet took the port in `68906399f8d`. A
   project on the published crates alone refuses runaway scripts at 16 MiB and checks for wasm32.
+- 2026-12-22: D46 ruled, and didgeridoo 0.5.0 is on its `main` (`1ec9a9c`). Against it,
+  `script-didge` passes 82 tests and checks for wasm32, `genet-didge` passes 13, `knot-readings` 46,
+  `isocosm-system` 120 and `mesocosm-phenotype` 31. Only `genet-didge` needed a source change.
