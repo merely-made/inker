@@ -72,6 +72,62 @@ fn strips_active_elements_handlers_styles_and_unsafe_urls() {
     assert!(!doc.diagnostics.is_empty());
 }
 
+#[test]
+fn a_space_between_inline_elements_is_kept_once() {
+    for body in [
+        "<p><b>one</b> <i>two</i></p>",
+        "<p><b>one </b><i>two</i></p>",
+        "<p><b>one</b><i> two</i></p>",
+        "<p>\n<b> one </b>\n<i> two </i>\n</p>",
+        r#"<p><a href="/a">one </a>two</p>"#,
+        "<p><a>one </a> <code>two</code></p>",
+        "<p>one <script>1</script> two</p>",
+        "<b>one</b> <i>two</i>",
+    ] {
+        let doc = render(body);
+        let [Block::Paragraph { spans }] = doc.blocks.as_slice() else {
+            panic!("{body}: {:?}", doc.blocks);
+        };
+        assert_eq!(inline_text(spans), "one two", "{body}");
+    }
+}
+
+#[test]
+fn space_around_blocks_adds_no_paragraph() {
+    let doc = render("<div>\n<p> one </p>\n<b> </b>\n<p>two</p>\n</div>");
+    let texts: Vec<String> = doc
+        .blocks
+        .iter()
+        .map(|block| match block {
+            Block::Paragraph { spans } => inline_text(spans),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(texts, ["one", "two"]);
+}
+
+#[test]
+fn each_removed_construct_is_counted_once() {
+    for (body, removed) in [
+        (r#"<div><b style="color:red" onclick="x()">a</b></div>"#, 2),
+        (r#"<div style="color:red"><p onclick="x()">a</p></div>"#, 2),
+        (r#"<p><em><b style="color:red">a</b></em></p>"#, 1),
+        (
+            "<div><script>1</script>a<p><script>2</script>b</p></div>",
+            2,
+        ),
+    ] {
+        let doc = render(body);
+        let [DocumentDiagnostic::DegradedRendering(told)] = doc.diagnostics.as_slice() else {
+            panic!("{body}: {:?}", doc.diagnostics);
+        };
+        assert!(
+            told.starts_with(&format!("removed {removed} ")),
+            "{body}: {told}"
+        );
+    }
+}
+
 fn nested(tags: &str, times: usize) -> String {
     format!("{}deepest", tags.repeat(times))
 }

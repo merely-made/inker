@@ -96,13 +96,9 @@ impl<'a> Converter<'a> {
         let mut blocks = Vec::new();
         let mut inline = Vec::new();
         for child in self.dom.node(node).children() {
-            if self.is_dropped(*child) {
-                self.removed += 1;
-                continue;
-            }
-            self.note_stripped_attributes(*child);
             match element_name(self.dom, *child) {
                 Some(name) if is_block_element(name) => {
+                    self.note_stripped_attributes(*child);
                     flush_paragraph(&mut inline, &mut blocks);
                     self.push_block(*child, name, depth + 1, &mut blocks);
                 },
@@ -181,11 +177,36 @@ impl<'a> Converter<'a> {
 
     fn inline_children(&mut self, node: StaticNodeId, depth: usize) -> Vec<InlineSpan> {
         let mut spans = Vec::new();
-        for child in self.dom.node(node).children() {
-            self.push_inline(*child, depth + 1, &mut spans);
-        }
+        self.push_children(node, depth, &mut spans);
         trim_spans(&mut spans);
         spans
+    }
+
+    fn push_children(&mut self, node: StaticNodeId, depth: usize, out: &mut Vec<InlineSpan>) {
+        for child in self.dom.node(node).children() {
+            self.push_inline(*child, depth + 1, out);
+        }
+    }
+
+    fn push_wrapped(
+        &mut self,
+        node: StaticNodeId,
+        depth: usize,
+        out: &mut Vec<InlineSpan>,
+        wrap: impl FnOnce(Vec<InlineSpan>) -> Option<InlineSpan>,
+    ) {
+        let mut spans = Vec::new();
+        self.push_children(node, depth, &mut spans);
+        let before = plain_text(spans.first()).starts_with(' ');
+        let after = plain_text(spans.last()).ends_with(' ');
+        trim_spans(&mut spans);
+        if before {
+            push_text(out, " ");
+        }
+        out.extend(wrap(spans));
+        if after {
+            push_text(out, " ");
+        }
     }
 
     fn push_inline(&mut self, node: StaticNodeId, depth: usize, out: &mut Vec<InlineSpan>) {
@@ -206,14 +227,12 @@ impl<'a> Converter<'a> {
                 };
                 match name {
                     "br" => out.push(InlineSpan::LineBreak),
-                    "em" | "i" => {
-                        let spans = self.inline_children(node, depth);
-                        push_unless_empty(out, spans, InlineSpan::Emphasis);
-                    },
-                    "strong" | "b" => {
-                        let spans = self.inline_children(node, depth);
-                        push_unless_empty(out, spans, InlineSpan::Strong);
-                    },
+                    "em" | "i" => self.push_wrapped(node, depth, out, |spans| {
+                        (!spans.is_empty()).then_some(InlineSpan::Emphasis(spans))
+                    }),
+                    "strong" | "b" => self.push_wrapped(node, depth, out, |spans| {
+                        (!spans.is_empty()).then_some(InlineSpan::Strong(spans))
+                    }),
                     "code" => {
                         let text = normalized_text(&text_content(self.dom, node));
                         if !text.is_empty() {
@@ -221,19 +240,21 @@ impl<'a> Converter<'a> {
                         }
                     },
                     "a" => {
-                        let spans = self.inline_children(node, depth);
                         if let Some(url) = attribute(self.dom, node, "href").and_then(safe_url) {
-                            out.push(InlineSpan::Link {
-                                url,
-                                title: attribute(self.dom, node, "title").map(str::to_string),
-                                spans,
-                                predicate: None,
+                            let title = attribute(self.dom, node, "title").map(str::to_string);
+                            self.push_wrapped(node, depth, out, |spans| {
+                                Some(InlineSpan::Link {
+                                    url,
+                                    title,
+                                    spans,
+                                    predicate: None,
+                                })
                             });
                         } else {
                             if attribute(self.dom, node, "href").is_some() {
                                 self.removed += 1;
                             }
-                            out.extend(spans);
+                            self.push_children(node, depth, out);
                         }
                     },
                     "img" => {
@@ -241,11 +262,7 @@ impl<'a> Converter<'a> {
                             push_text(out, alt);
                         }
                     },
-                    _ => {
-                        for child in self.dom.node(node).children() {
-                            self.push_inline(*child, depth + 1, out);
-                        }
-                    },
+                    _ => self.push_children(node, depth, out),
                 }
             },
             _ => {},
@@ -509,13 +526,21 @@ fn push_unless_empty<C, T>(out: &mut Vec<T>, contents: Vec<C>, wrap: impl FnOnce
     }
 }
 
+fn plain_text(span: Option<&InlineSpan>) -> &str {
+    match span {
+        Some(InlineSpan::Text(text)) => text,
+        _ => "",
+    }
+}
+
 fn push_text(out: &mut Vec<InlineSpan>, raw: &str) {
     let text = collapse_whitespace(raw);
-    if text.is_empty() {
-        return;
-    }
     match out.last_mut() {
+        Some(InlineSpan::Text(previous)) if previous.ends_with(' ') => {
+            previous.push_str(text.trim_start());
+        },
         Some(InlineSpan::Text(previous)) => previous.push_str(&text),
+        _ if text.is_empty() => {},
         _ => out.push(InlineSpan::Text(text)),
     }
 }
@@ -523,21 +548,18 @@ fn push_text(out: &mut Vec<InlineSpan>, raw: &str) {
 fn collapse_whitespace(raw: &str) -> String {
     let mut out = String::new();
     let mut pending_space = false;
-    let starts_with_space = raw.chars().next().is_some_and(char::is_whitespace);
     for ch in raw.chars() {
         if ch.is_whitespace() {
             pending_space = true;
         } else {
-            if pending_space && !out.is_empty() {
-                out.push(' ');
-            } else if pending_space && starts_with_space {
+            if pending_space {
                 out.push(' ');
             }
             out.push(ch);
             pending_space = false;
         }
     }
-    if pending_space && !out.is_empty() {
+    if pending_space {
         out.push(' ');
     }
     out
