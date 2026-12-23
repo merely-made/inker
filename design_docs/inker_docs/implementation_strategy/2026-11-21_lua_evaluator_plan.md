@@ -844,3 +844,6 @@ outcome. D1 to D31 are in answer order.
 - 2026-12-22: D46 ruled, and didgeridoo 0.5.0 is on its `main` (`1ec9a9c`). Against it,
   `script-didge` passes 82 tests and checks for wasm32, `genet-didge` passes 13, `knot-readings` 46,
   `isocosm-system` 120 and `mesocosm-phenotype` 31. Only `genet-didge` needed a source change.
+- 2026-12-23: D46 met. `didgeridoo` 0.5.0 and `didgeridoo-util` 0.5.0 (`1ec9a9c`) and
+  `script-didge` 0.0.2 (`59944af`) are on crates.io; Genet's change is `8d856577e32`. A project on
+  the published crates alone refuses runaway scripts at 16 MiB and checks for wasm32.
