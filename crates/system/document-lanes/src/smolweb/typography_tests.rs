@@ -18,12 +18,13 @@ fn prose_measure_reflows_to_the_appearance_without_changing_its_source() {
     });
     let mut doc =
         SmolwebDocument::from_shared_document_with_theme(source.clone(), SmolwebTheme::Plain);
-    let code = doc.style_sheet().resolve(document_canvas::BlockRole::Code);
+    let mut code = doc.style_sheet().resolve(document_canvas::BlockRole::Code);
     doc.set_font_family("serif");
+    code.font_family = "monospace, serif".into();
     assert_eq!(
         doc.style_sheet().resolve(document_canvas::BlockRole::Code),
         code,
-        "a prose face cannot replace the code role"
+        "a prose face only lends the code role glyphs it lacks"
     );
     doc.frame(1200, 600);
     let wide = doc.layout.as_ref().unwrap().packet.clone();

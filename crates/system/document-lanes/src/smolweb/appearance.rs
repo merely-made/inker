@@ -204,9 +204,13 @@ impl SmolwebDocument {
     }
 
     pub fn set_font_family(&mut self, family: &str) {
-        if !FIXED_WIDTH_MENU_TYPES.contains(&self.document.content_type.as_str()) {
-            self.style.body_font_family = format!("{family}, sans-serif, monospace");
-        }
+        self.style.mono_font_family = format!("monospace, {family}");
+        self.style.body_font_family =
+            if FIXED_WIDTH_MENU_TYPES.contains(&self.document.content_type.as_str()) {
+                self.style.mono_font_family.clone()
+            } else {
+                format!("{family}, sans-serif, monospace")
+            };
         self.layout = None;
         self.presented = false;
     }

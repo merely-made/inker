@@ -364,6 +364,10 @@ fn a_site_themed_appearance_follows_the_host_mode_and_keeps_its_fonts() {
         "dark ground {background:?}"
     );
     assert!(doc.style_sheet().body_font_family.starts_with("Atkinson"));
+    assert!(
+        (doc.style_sheet().mono_font_family).starts_with("monospace, Atkinson"),
+        "a symbol missing from the monospace font comes from the chosen one"
+    );
     assert_eq!(doc.reading_preferences().text_size, 24);
     let twin = doc.new_appearance();
     assert_eq!(

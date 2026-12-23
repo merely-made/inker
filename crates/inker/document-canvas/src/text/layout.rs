@@ -49,7 +49,11 @@ pub(crate) fn layout_text_block_with_link_identity_base(
             );
         }
         if style.monospace && !base.monospace {
-            builder.push(FontFamily::from(GenericFamily::Monospace), range.clone());
+            let family = match base.font_family.as_str() {
+                "" => "monospace".to_owned(),
+                body => format!("monospace, {body}"),
+            };
+            builder.push(FontFamily::Source(Cow::Owned(family)), range.clone());
         }
         builder.push(StyleProperty::Brush(*style), range.clone());
     }

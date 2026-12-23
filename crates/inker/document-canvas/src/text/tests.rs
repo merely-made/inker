@@ -40,6 +40,41 @@ fn generic_font_batch_refuses_before_mutating_existing_context() {
 }
 
 #[test]
+fn inline_code_takes_glyphs_from_the_body_font_when_its_own_has_none() {
+    let mut env = LayoutEnvironment::new();
+    env.font_cx.collection =
+        parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+            shared: false,
+            system_fonts: false,
+        });
+    let bytes = include_bytes!("../../tests/assets/Roboto-Regular.ttf").to_vec();
+    register_generic_fonts(&mut env, &[("sans-serif".into(), bytes)]).unwrap();
+    let flat = flatten_inline(
+        &[InlineSpan::Code("kept".into())],
+        &LinkAdornment::None,
+        &LinkAdornment::None,
+        None,
+    );
+    let base = TextBaseStyle {
+        font_family: "sans-serif".into(),
+        ..Default::default()
+    };
+    let run = layout_text_block(
+        &mut env,
+        &flat,
+        &base,
+        [0.0; 4],
+        [0.0; 4],
+        400.0,
+        Point::new(0.0, 0.0),
+        &mut FontInterner::new(),
+    );
+    let mut glyphs = run.glyph_runs.iter().flat_map(|run| &run.glyphs).peekable();
+    assert!(glyphs.peek().is_some(), "the code is drawn");
+    assert!(glyphs.all(|glyph| glyph.glyph_id != 0), "and none of it as boxes");
+}
+
+#[test]
 fn explicit_code_family_is_the_actual_shaping_request() {
     let mut env = LayoutEnvironment::new();
     let flat = flatten_inline(
