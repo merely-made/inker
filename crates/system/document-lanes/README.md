@@ -12,6 +12,8 @@ P1). The application lanes live here; Genet retains the engine contracts.
 - `RemoteFetcher`: the remote half of a host's resource fetcher, http(s) over
   netfetcher (`netfetch` feature) and the smolweb schemes over errand
   (`smolweb` feature). Compose it under `genet_documents::LocalFetcher::with_fallback`.
+  Certificate pins go to the store given to `with_trust_store`, else the one the
+  host installed with `errand::set_trust_store`, else memory. It never installs one.
 
 Every session here implements `document-session-api`, the engine-facing
 contracts Genet owns; the lanes themselves are application session and

@@ -193,6 +193,8 @@ pub struct RemoteFetcher {
     smolweb_request_bytes: usize,
     #[cfg(feature = "smolweb")]
     smolweb_header_line_bytes: usize,
+    #[cfg(feature = "smolweb")]
+    trust: Option<Arc<dyn errand::TofuStore>>,
 }
 
 impl RemoteFetcher {
@@ -210,6 +212,8 @@ impl RemoteFetcher {
             smolweb_request_bytes: errand::FetchOptions::default().max_request_bytes,
             #[cfg(feature = "smolweb")]
             smolweb_header_line_bytes: errand::FetchOptions::default().max_header_line_bytes,
+            #[cfg(feature = "smolweb")]
+            trust: None,
         }
     }
 
@@ -221,6 +225,14 @@ impl RemoteFetcher {
     ) -> Self {
         self.smolweb_request_bytes = request_bytes;
         self.smolweb_header_line_bytes = header_line_bytes;
+        self
+    }
+
+    /// Pins certificates in `store`. Without one, a fetch uses the store the
+    /// host gave `errand::set_trust_store`, or pins kept in memory if there is none.
+    #[cfg(feature = "smolweb")]
+    pub fn with_trust_store(mut self, store: Arc<dyn errand::TofuStore>) -> Self {
+        self.trust = Some(store);
         self
     }
 
@@ -260,6 +272,7 @@ impl ResourceFetcher for RemoteFetcher {
                 &self.budget,
                 self.smolweb_request_bytes,
                 self.smolweb_header_line_bytes,
+                self.trust.clone(),
             );
         }
         let response = self.fetch_request(&ResourceRequest::plain_get(url))?;
@@ -306,6 +319,7 @@ fn smolweb_get_response(
     budget: &RemoteFetchBudget,
     request_bytes: usize,
     header_line_bytes: usize,
+    trust: Option<Arc<dyn errand::TofuStore>>,
 ) -> Option<ResourceResponse> {
     let parsed = url::Url::parse(url).ok()?;
     if parsed.scheme() == "titan" || (parsed.scheme() == "spartan" && parsed.query().is_some()) {
@@ -317,7 +331,9 @@ fn smolweb_get_response(
     if remaining.is_zero() {
         return None;
     }
-    install_tofu();
+    let trust = trust
+        .or_else(errand::trust_store)
+        .unwrap_or_else(session_trust_store);
     runtime().block_on(async move {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -331,7 +347,7 @@ fn smolweb_get_response(
         };
         match tokio::time::timeout_at(
             tokio::time::Instant::from_std(deadline),
-            errand::fetch_with_options(url, &options),
+            errand::fetch_url_with_trust(&parsed, None, &options, trust),
         )
         .await
         .ok()?
@@ -356,12 +372,9 @@ fn smolweb_get_response(
 }
 
 #[cfg(feature = "smolweb")]
-fn install_tofu() {
-    use std::sync::OnceLock;
-    static INSTALLED: OnceLock<()> = OnceLock::new();
-    INSTALLED.get_or_init(|| {
-        errand::set_trust_store(std::sync::Arc::new(errand::InMemoryTofu::new()));
-    });
+fn session_trust_store() -> Arc<dyn errand::TofuStore> {
+    static STORE: OnceLock<Arc<errand::InMemoryTofu>> = OnceLock::new();
+    STORE.get_or_init(Arc::default).clone()
 }
 
 #[cfg(all(test, feature = "netfetch"))]
