@@ -1,5 +1,8 @@
 # Presentation engines: routing, the flip, shared receiving and the block resolver
 
+**Status 2026-12-16.** [Q4](#q4-retained-link-activation) and
+[Q5](#q5-gemtext-heading-inspection) are planned. Both proofs remain open.
+
 **Status:** 2026-10-28: cut from `2026-06-15_engine_picker_and_pluggability_plan.md`, `2026-06-23_genet_scrying_flipcarrier_plan.md`, `2026-10-22_shared_surface_receiving_plan.md` and `2026-06-13_polyglot_block_resolver_plan.md`, archived in `archive_docs/2026-10-28/`. The library halves are built: `EngineRoutePolicy` and `is_surface_engine` in `inker::routing`, the Graft and Weld `SurfaceEngine` impls, `inker::flip` behind the `genet-donor` feature, the page capture contract at the Inker boundary, and bounded Genet, Pelt and Graphshell shared receiving. Open: every host-facing picker phase (no host has carried them since meerkat left), a host that fires the flip, a real flip-back, concrete native browser receiving with its platform qualification, and the polyglot block resolver, which is plan-only.
 
 **Status 2026-12-12:** R8 library adapters updated. Native host behavior, actual device replacement and physical IME remain Turnstone gates.
@@ -58,6 +61,15 @@ The engine manager shipped only a global toggle. This phase is the `per_host_ove
 - From: `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:140-141, 150-152, 187`; `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:4-20`
 
 ### R2. No-handler state and local files (picker Phase 4)
+
+For the [document contract](#q4-retained-link-activation), keep the selected
+engine and any skipped candidate with the route decision in
+[routing.rs](../../../crates/inker/inker/src/routing.rs). Distinguish
+disabled from absent only when the host supplies registration and activation
+separately. The existing boolean filter establishes only unavailability.
+Test the same matching reader disabled, absent and enabled, preserving
+fallback order.
+
 Surface `engine.route_degraded` in the picker, add an "open externally" affordance, and put a `file://` content sniffer (extension and magic bytes) in front of `EngineRouteRequest.content_type`. The default policy already routes `text/html` and `application/xhtml+xml` to `genet.web` whatever the scheme, so the HTML half arrived with the Phase 0 reconcile.
 - Done when: opening a local `.md` routes to nematic.markdown, a local `.html` to genet, and an unhandled scheme shows the explicit "no engine / open externally" state.
 - Needs: a host (open question 1).
@@ -171,6 +183,67 @@ Three leftovers: the D2 audit baseline snapshot digest mismatch with 39 missing 
 - Rulings: -
 - From: `archive_docs/2026-10-28/2026-10-22_shared_surface_receiving_plan.md:66, 103-105`
 
+### Q4. Retained link activation
+
+Use the “Document session contract” and the first proof fixture in
+`genet/design_docs/2026-08-14_web_platform_host_contract_plan.md`.
+The shared dispatcher and reply changes belong to “Document operations” in
+`wgpu-cue/design_docs/2026-12-04_public-engine-adapters_plan.md`.
+
+R2 covers route diagnostics. A declaration describes what a provider offers.
+Limit the live capability report to operations the installed binding can
+deliver.
+
+In [SessionSurface](../../../crates/inker/inker/src/cue.rs), use Webcue's
+shared retained click dispatcher. Keep the existing session, logical
+coordinates, publication retirement and ordered event stream. Forward
+document refusals intact. Leave routing, fetching and history to the host.
+
+**Done when** a receiving test drives Genet's held HTML through a real
+Livery session wrapped by `SessionSurface` and through `genet_cue::GenetSurface`.
+Use a test consumer with one resolved identity each for `document-session-api`
+and `webcue`. Keep the concrete engines out of Inker's normal dependencies.
+Locate the link in each adapter's own publication. Compare the ordered
+input effects, resolved destination and single host policy decision. Repeat
+with the expired key and verify zero new input or navigation. A mock alone
+cannot close this check. Record a blocked native run as open.
+
+### Q5. Gemtext heading inspection
+
+Implement Genet's second proof in
+[SmolwebDocumentSession](../../../crates/system/document-lanes/src/session.rs).
+Read the current `EngineDocument` in document order. For Gemtext, use
+`Block::Heading` and `inline_text`. Keep level, text and duplicates. Leave
+the title, outgoing links and painted-element outline independent. Use the
+same heading walk to populate `inspect().headings` for existing callers.
+A read needs neither layout nor a second parse. Preserve `EngineDocument.diagnostics`
+for source and rendering warnings. Report coverage on the requested field.
+
+In `SessionSurface`, forward the inspection command and its typed answer.
+Track in-place content replacement through `replace_body`, `replace_input`
+and `replace_document`. Carry an explicit completion signal from the source
+owner for streamed prefixes. A prefix with more content expected can only
+establish partial coverage. Resize and theme changes alone do not advance
+content identity.
+
+Exercise the following cases in `crates/system/document-lanes/tests/`
+with the `smolweb` feature. Feed held `text/gemini` through the real
+Nematic reader. Use a controlled limited provider for the omitted field.
+
+| Input or condition | Expected heading read |
+|---|---|
+| Lines `# Start`, `## Notes`, `## Notes`, then a link | Complete, ordered levels 1, 2, 2 with both copies of Notes. Title is Start and the link remains available. |
+| A paragraph and a fenced block containing `# Example` | Complete empty list. The apparent heading is literal text. |
+| An explicitly incomplete prefix ending after `# Start` | Partial with Start and a reason identifying the unfinished source. |
+| A provider supplying title and links only | Unavailable with the reason for the omitted field. |
+| Replace content while a read is queued | The old request cannot report the new body's headings. A fresh read returns the new revision. |
+
+**Done when** direct session reads and the public Cue request path agree
+on field, revision, values, coverage and reasons. Verify one completion per
+accepted request and discard a late old result after replacement. The host
+can distinguish an examined empty list from an unexamined field using
+only the reply, even with diagnostic logging disabled.
+
 ### B0. The unified block-resolver registry (polyglot P0)
 Plan-only: no `BlockHandler` and no `resolve_blocks` exist, and the transclusion and evaluation passes still keep separate `BlockProvenanceMap`s. This is the spine: one `resolve_blocks(doc, registry, policy)` walk in which a tag maps to a handler of kind Render, Fetch, Eval, Query, Diagram or Wasm, with one `BlockPolicy`, uniform provenance, and one place to cap recursion depth and total work across kinds. The existing passes become handlers.
 - Done when: the three existing passes run through one registry with one policy, the K1 and K2 tests pass unchanged behind the handlers, and a knot mixing a transclude fence, an eval fence and a render fence resolves in one walk with correct per-block provenance.
@@ -230,6 +303,12 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 ## Findings
 
 - 2026-12-24: the eval menu is Lua, not Rhai. `LuaEvaluator` (`crates/script/didge/src/lib.rs`) and `LuaCommandEvaluator` (`crates/script/didge/src/command.rs`) are the `BlockEvaluator`s, and `crates/script/rhai` is gone. `EvaluationPolicy::with_retired` (`crates/inker/inker/src/document/evaluate.rs`) makes an old `rhai eval` fence fail with a message naming `lua eval`. `script-rustpython` implements `ValueEngine` only and runs no fence (`lua-evaluator D47`). The record is `2026-11-21_lua_evaluator_plan.md`, every phase met on 2026-11-23.
+- 2026-12-16. `SessionSurface::semantic_action` already sends pointer
+  press and release for clicks, but maps a missing point to `Stale`.
+  [Gemtext lowering](../../../crates/nematic/nematic/src/gemtext.rs)
+  retains heading levels and text. `SmolwebDocumentSession::inspect`
+  supplies title and outgoing links and defaults both structural lists.
+
 - 2026-12-12: `SurfaceImeEvent::from_session` checks UTF-8 byte boundaries before converting to scalar offsets. Only native adapters convert selections to UTF-16. In `weld-engine/src/welding_0_15.rs`, keyboard text containing supplementary characters takes one whole-string commit instead of a truncating CEF character event. Composition bounds are physical pixels, not an out-of-composition caret.
 - 2026-12-12: `welding_0_15/convert.rs::prepare_frame` uploads only producer-selected software paint with Welding on the supplied host device. A GPU import error cannot be retried as pixels: Welding's `import_with_transfer` checks policy and imports the supplied frame only. Popup widgets are separate typed textures that stay live until hidden. New-window requests and download events carry browser state, not widget paints or instructions to navigate the page.
 - 2026-12-12: `scrying-engine/src/webview2.rs` probes Find on the owner thread. Each start owns its callback slot; steps wait for the preceding ordinal, stale completions cannot settle a replacement search, and an error is distinct from zero matches. Controller zoom returns immediate readback. These controls require a concrete Windows producer.
@@ -246,6 +325,9 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 - 2026-10-06: the resolver's wasm seam moved: `registry::mod_loader` (`crates/system/registry/src/mod_loader.rs`) on wasmtime 45; `RhaiEvaluator` (`crates/script/rhai/src/lib.rs`) is the only `BlockEvaluator`. The evaluator half was superseded on 2026-11-23; see the 2026-12-24 finding. From: `archive_docs/2026-10-28/2026-06-13_polyglot_block_resolver_plan.md:22-26, 151-156`
 
 ## Progress
+
+- 2026-12-16. Specified Q4 and Q5 as the first document contract proofs.
+  Implementation and receiving tests remain open.
 
 - 2026-10-28: root device lock precision is published in `db8983943`; its queued native library/viewer build passed with 721 source-aware identities, while the full default web build failed in `spareval 0.2.7` on mixed Digest trait versions. Mere `4559b860a` takes latest stable `spareval 0.2.9`, its seven exact companions and a coherent SHA-2 edge in both locks. Native query/test and full web compile-only checks pass; full tests/linking remain queued behind the storage guard. The existing web `genet-taffy` source-record split is preserved separately, with identical source trees. The [bounded receipt](../../../../../testing/mere/support/receipts/netrender-lock-20261028/receipt.json) binds each source snapshot and result.
 - 2026-10-28: cut from the engine picker, flip carrier, shared surface receiving and polyglot block resolver plans; nothing new landed.

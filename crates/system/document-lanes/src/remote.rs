@@ -10,8 +10,8 @@ use bytes::BytesMut;
 use tokio::runtime::Runtime;
 
 use genet_host_api::{
-    DocumentFetchKind, DocumentFetchResult, ResourceFetchPolicy, ResourceFetchResponse,
-    ResourceFetcher, ResourceRequest, ResourceResponse,
+    Destination, DocumentFetchKind, DocumentFetchResult, PageContext, ResourceFetchPolicy,
+    ResourceFetchResponse, ResourceFetcher, ResourceRequest, ResourceResponse,
 };
 
 #[cfg(any(feature = "netfetch", feature = "smolweb"))]
@@ -47,10 +47,16 @@ impl HttpResourceHost {
     }
 
     fn with_budget(budget: Arc<RemoteFetchBudget>) -> Self {
-        let mut context =
-            netfetcher::FetchContext::permissive().with_redirect_limit(budget.policy.max_redirects);
+        let mut context = netfetcher::FetchContext::permissive();
         context.cache = Arc::new(netfetcher::InMemoryHttpCache::new());
-        Self { context, budget }
+        Self::with_context(budget, context)
+    }
+
+    fn with_context(budget: Arc<RemoteFetchBudget>, context: netfetcher::FetchContext) -> Self {
+        Self {
+            context: context.with_redirect_limit(budget.policy.max_redirects),
+            budget,
+        }
     }
 }
 
@@ -91,19 +97,12 @@ impl RemoteFetchBudget {
 #[cfg(feature = "netfetch")]
 impl HttpResourceHost {
     pub(crate) fn fetch_request(&self, request: &ResourceRequest) -> Option<ResourceFetchResponse> {
-        self.fetch_request_with_destination(request, None)
+        self.fetch(request, shown)
     }
 
-    fn fetch_request_with_destination(
-        &self,
-        request: &ResourceRequest,
-        destination: Option<netfetcher::Destination>,
-    ) -> Option<ResourceFetchResponse> {
+    fn fetch(&self, request: &ResourceRequest, facts: Facts) -> Option<ResourceFetchResponse> {
         let deadline = Instant::now().checked_add(self.budget.policy.timeout)?;
-        let mut wire = netfetcher::Request::from_host(request)?;
-        if let Some(destination) = destination {
-            wire.destination = destination;
-        }
+        let wire = netfetcher::Request::from_host(request)?;
         let _permit = self.budget.acquire_until(deadline)?;
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -124,14 +123,13 @@ impl HttpResourceHost {
                     .last()
                     .map(ToString::to_string)
                     .unwrap_or_else(|| request.url.clone());
-                let content_type = response
-                    .headers
+                let (status, headers) = facts(&response);
+                let headers = headers.to_vec();
+                let content_type = headers
                     .iter()
                     .rev()
                     .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
                     .map(|(_, value)| value.clone());
-                let status = response.status;
-                let headers = response.headers.clone();
                 let response_type = match response.response_type {
                     netfetcher::ResponseType::Basic => "basic",
                     netfetcher::ResponseType::Cors => "cors",
@@ -166,6 +164,19 @@ impl HttpResourceHost {
             .flatten()
         })
     }
+}
+
+#[cfg(feature = "netfetch")]
+type Facts = fn(&netfetcher::Response) -> (u16, &[(String, String)]);
+
+#[cfg(feature = "netfetch")]
+fn shown(response: &netfetcher::Response) -> (u16, &[(String, String)]) {
+    (response.status, &response.headers)
+}
+
+#[cfg(feature = "netfetch")]
+fn received(response: &netfetcher::Response) -> (u16, &[(String, String)]) {
+    (response.internal_status(), response.internal_headers())
 }
 
 #[cfg(any(feature = "netfetch", feature = "smolweb"))]
@@ -215,6 +226,15 @@ impl RemoteFetcher {
             #[cfg(feature = "smolweb")]
             trust: None,
         }
+    }
+
+    #[cfg(feature = "netfetch")]
+    pub fn with_context(mut self, context: netfetcher::FetchContext) -> Self {
+        self.http = Arc::new(HttpResourceHost::with_context(
+            Arc::clone(&self.budget),
+            context,
+        ));
+        self
     }
 
     #[cfg(feature = "smolweb")]
@@ -275,15 +295,30 @@ impl ResourceFetcher for RemoteFetcher {
                 self.trust.clone(),
             );
         }
-        let response = self.fetch_request(&ResourceRequest::plain_get(url))?;
-        (200..300)
-            .contains(&response.status)
-            .then(|| response.into_legacy_response())
+        self.fetch_request(&ResourceRequest::plain_get(url))
+            .and_then(found)
+    }
+
+    fn fetch_for_page(
+        &self,
+        url: &str,
+        destination: Destination,
+        page: &PageContext,
+    ) -> Option<ResourceResponse> {
+        #[cfg(feature = "netfetch")]
+        if is_http(url) {
+            return self
+                .http
+                .fetch(&page.request(url, destination), received)
+                .and_then(found);
+        }
+        let _ = (destination, page);
+        self.fetch_response(url)
     }
 
     fn fetch_request(&self, request: &ResourceRequest) -> Option<ResourceFetchResponse> {
         #[cfg(feature = "netfetch")]
-        if request.url.starts_with("http://") || request.url.starts_with("https://") {
+        if is_http(&request.url) {
             return self.http.fetch_request(request);
         }
         let _ = request;
@@ -296,21 +331,33 @@ impl ResourceFetcher for RemoteFetcher {
         kind: DocumentFetchKind,
     ) -> DocumentFetchResult {
         #[cfg(feature = "netfetch")]
-        if request.url.starts_with("http://") || request.url.starts_with("https://") {
+        if is_http(&request.url) {
             let response = match kind {
                 DocumentFetchKind::TopLevel => self
                     .http
                     .fetch_request(request)
                     .filter(|response| (200..300).contains(&response.status)),
-                DocumentFetchKind::Iframe => self
-                    .http
-                    .fetch_request_with_destination(request, Some(netfetcher::Destination::Iframe)),
+                DocumentFetchKind::Iframe => self.http.fetch_request(&ResourceRequest {
+                    destination: Destination::Iframe,
+                    ..request.clone()
+                }),
             };
             return response.map_or(DocumentFetchResult::Failed, DocumentFetchResult::Response);
         }
         let _ = (request, kind);
         DocumentFetchResult::Unsupported
     }
+}
+
+#[cfg(feature = "netfetch")]
+fn is_http(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
+fn found(response: ResourceFetchResponse) -> Option<ResourceResponse> {
+    (200..300)
+        .contains(&response.status)
+        .then(|| response.into_legacy_response())
 }
 
 #[cfg(feature = "smolweb")]

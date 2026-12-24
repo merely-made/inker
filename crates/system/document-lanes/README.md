@@ -14,6 +14,12 @@ P1). The application lanes live here; Genet retains the engine contracts.
   (`smolweb` feature). Compose it under `genet_documents::LocalFetcher::with_fallback`.
   Certificate pins go to the store given to `with_trust_store`, else the one the
   host installed with `errand::set_trust_store`, else memory. It never installs one.
+  By itself it keeps answers in memory and has no cookies. A host that has
+  cookies, a page cache, an HSTS list or HTTP/3 offers passes them with
+  `with_context`, so that a page's pictures and styles use the same ones as the
+  page. `fetch_for_page` says which page asks and what for, which decides how a
+  site is asked: a font across origins, a frame as a document. The cache is split
+  by the site of that page, and a request that names no page is never kept.
 
 Every session here implements `document-session-api`, the engine-facing
 contracts Genet owns; the lanes themselves are application session and

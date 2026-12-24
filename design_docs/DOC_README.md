@@ -33,7 +33,7 @@ engine adapters.
 
 ### inker_docs/implementation_strategy/
 
-- [presentation_engines_plan](inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md) — **cut 2026-10-28**: engine routing and surface engines, the engine flip host, shared surface receiving, the polyglot block resolver. **D1 to D3 ruled 2026-12-23**: Turnstone hosts the picker, the flip is library-only without its cookie carrier, and the engine adapters stay separate crates.
+- [Presentation engines](inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md) covers routing, engine changes, shared controls, the block resolver and the planned link activation and Gemtext inspection proofs. **D1 to D3 ruled 2026-12-23**: Turnstone hosts the picker, the flip is library-only without its cookie carrier, and the engine adapters stay separate crates.
 - [lua_evaluator_plan](inker_docs/implementation_strategy/2026-11-21_lua_evaluator_plan.md) — **Every phase met, 2026-11-23: `script-rhai` is removed; Knot, Scenograph and Turnstone run on Lua (`lua eval`, `lua-command`, `.lua` readings); `rhai` resolves nowhere in the family; scripts are held to a 16 MiB heap through didgeridoo's bounded run (D34, D36), and Lua is timed against Rhai (Findings 35)**: Lua on didgeridoo (the piccolo fork) replaced Rhai (D1). One crate, `script-didge`, behind the `BlockEvaluator` and `ValueEngine` seams, bounded by the VM's fuel. Old `rhai` fences and `.rhai` readings are refused with a message naming the Lua form (D27). `script-rustpython` is an experiment, unpublished and outside the default build (D47, 2026-12-23).
 
 ## nematic_docs/ — the smolweb engine and knot composition
