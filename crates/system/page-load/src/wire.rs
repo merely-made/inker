@@ -277,7 +277,20 @@ impl Answer {
     }
 }
 
+/// The node and path of a NomadNet address: 32 hexadecimal characters, a colon and a path.
+#[must_use]
+pub fn nomadnet(address: &str) -> Option<(&str, &str)> {
+    address.split_once(':').filter(|(node, path)| {
+        node.len() == 32
+            && node.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && path.starts_with('/')
+    })
+}
+
 fn scheme(url: &str) -> Option<&str> {
+    if nomadnet(url).is_some() {
+        return Some("nomadnet");
+    }
     url.split_once("://").map(|(scheme, _)| scheme)
 }
 
@@ -401,5 +414,31 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn a_nomadnet_address_is_a_protocol_of_its_own() {
+        let node = "7fc8950ec4e50695be76eddc8e539ee8";
+        let page = format!("{node}:/page/index.mu");
+        assert_eq!(nomadnet(&page), Some((node, "/page/index.mu")));
+        for other in [URL, &page[1..], &format!("{node}:page"), node] {
+            assert_eq!(nomadnet(other), None, "{other}");
+        }
+        let limits = WireLimits::default();
+        let request = ReadRequest::new(page.as_str(), &limits);
+        let mut read = answer(
+            Outcome::Document {
+                media_type: "text/micron".into(),
+                status: None,
+            },
+            b">Moss",
+        );
+        read.head.requested_url = page.clone();
+        read.head.final_url = page;
+        let bytes = read.encode(&limits).unwrap();
+        assert_eq!(Answer::decode(&bytes, &request, &limits).unwrap(), read);
+        read.head.final_url = "https://capsule.example/".into();
+        let bytes = read.encode(&limits).unwrap();
+        assert!(Answer::decode(&bytes, &request, &limits).is_err());
     }
 }
