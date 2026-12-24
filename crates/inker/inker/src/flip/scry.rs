@@ -1,7 +1,6 @@
-use crate::flip::api::{Carry, Cookie, FlipReceiver, FormValues, LayerSet, PortableViewState};
+use crate::flip::api::{Carry, FlipReceiver, FormValues, LayerSet, PortableViewState};
 
 pub trait ScrySurface {
-    fn set_cookie(&mut self, cookie: &Cookie) -> Result<(), String>;
     fn navigate(&mut self, url: &str) -> Result<(), String>;
     fn run_script(&mut self, js: &str) -> Result<String, String>;
 }
@@ -23,19 +22,17 @@ pub struct ScryForward {
     url: Option<String>,
     scroll: (f32, f32),
     form: Option<FormValues>,
-    cookies: Vec<Cookie>,
     phase: Phase,
 }
 
 impl ScryForward {
-    pub const RECEIVES: LayerSet = LayerSet::NAV.union(LayerSet::SESSION).union(LayerSet::FORM);
+    pub const RECEIVES: LayerSet = LayerSet::NAV.union(LayerSet::FORM);
 
     pub fn new(state: PortableViewState) -> Self {
         Self {
             url: state.url,
             scroll: state.scroll,
             form: state.form,
-            cookies: state.cookies,
             phase: Phase::Pending,
         }
     }
@@ -47,11 +44,6 @@ impl ScryForward {
     pub fn begin(&mut self, surface: &mut dyn ScrySurface) -> Result<(), String> {
         if self.phase != Phase::Pending {
             return Ok(());
-        }
-        for cookie in &self.cookies {
-            if let Err(err) = surface.set_cookie(cookie) {
-                tracing_warn(&format!("scry flip: set_cookie failed: {err}"));
-            }
         }
         match &self.url {
             Some(url) => {
@@ -160,15 +152,10 @@ mod tests {
 
     #[derive(Default)]
     struct MockSurface {
-        cookies: Vec<Cookie>,
         navigated: Option<String>,
         scripts: Vec<String>,
     }
     impl ScrySurface for MockSurface {
-        fn set_cookie(&mut self, cookie: &Cookie) -> Result<(), String> {
-            self.cookies.push(cookie.clone());
-            Ok(())
-        }
         fn navigate(&mut self, url: &str) -> Result<(), String> {
             self.navigated = Some(url.to_string());
             Ok(())
@@ -184,22 +171,16 @@ mod tests {
             url: Some("https://example.com/app".into()),
             scroll: (0.0, 200.0),
             form: Some(FormValues(vec![("user".into(), "ada".into())])),
-            cookies: vec![Cookie {
-                name: "sid".into(),
-                value: "tok".into(),
-                ..Cookie::default()
-            }],
             dom_snapshot: None,
             visual: None,
         }
     }
 
     #[test]
-    fn begin_sets_cookies_before_navigating() {
+    fn begin_navigates_to_the_target() {
         let mut surface = MockSurface::default();
         let mut flip = ScryForward::new(forward_state());
         flip.begin(&mut surface).unwrap();
-        assert_eq!(surface.cookies.len(), 1);
         assert_eq!(
             surface.navigated.as_deref(),
             Some("https://example.com/app")
@@ -255,7 +236,6 @@ mod tests {
             url: Some("https://example.com/".into()),
             scroll: (0.0, 0.0),
             form: None,
-            cookies: vec![],
             dom_snapshot: None,
             visual: None,
         };

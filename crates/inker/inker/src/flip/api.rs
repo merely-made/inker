@@ -4,15 +4,14 @@ pub struct LayerSet(u8);
 impl LayerSet {
     pub const NAV: Self = Self(1 << 0);
     pub const FORM: Self = Self(1 << 1);
-    pub const SESSION: Self = Self(1 << 2);
-    pub const DOM: Self = Self(1 << 3);
-    pub const VISUAL: Self = Self(1 << 4);
+    pub const DOM: Self = Self(1 << 2);
+    pub const VISUAL: Self = Self(1 << 3);
 
     pub const fn empty() -> Self {
         Self(0)
     }
     pub const fn all() -> Self {
-        Self(0b1_1111)
+        Self(0b1111)
     }
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -35,26 +34,6 @@ impl core::ops::BitOr for LayerSet {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SameSite {
-    Strict,
-    Lax,
-    None,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Cookie {
-    pub name: String,
-    pub value: String,
-    pub domain: String,
-    pub path: String,
-    pub secure: bool,
-    pub http_only: bool,
-    pub same_site: Option<SameSite>,
-    pub expires: Option<f64>,
-    pub partitioned: bool,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct FormValues(pub Vec<(String, String)>);
 
@@ -66,7 +45,6 @@ pub struct PortableViewState {
     pub url: Option<String>,
     pub scroll: (f32, f32),
     pub form: Option<FormValues>,
-    pub cookies: Vec<Cookie>,
     pub dom_snapshot: Option<String>,
     pub visual: Option<FrameHandle>,
 }
@@ -76,7 +54,6 @@ pub struct BackState {
     pub url: String,
     pub scroll: (f32, f32),
     pub form: Option<FormValues>,
-    pub cookies: Vec<Cookie>,
 }
 
 pub enum Carry {
@@ -105,10 +82,10 @@ mod tests {
     #[test]
     fn layerset_intersection_is_the_carried_set() {
         let donor = LayerSet::all();
-        let receiver = LayerSet::NAV | LayerSet::SESSION | LayerSet::VISUAL;
+        let receiver = LayerSet::NAV | LayerSet::FORM | LayerSet::VISUAL;
         let carried = donor.intersect(receiver);
         assert!(carried.contains(LayerSet::NAV));
-        assert!(carried.contains(LayerSet::SESSION));
+        assert!(carried.contains(LayerSet::FORM));
         assert!(!carried.contains(LayerSet::DOM));
     }
 

@@ -5,7 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = true
+publish = false
 description = "Python on RustPython for knot rules: a ValueEngine over mark-ik/RustPython, the patch fork that adds instruction fuel and a heap ceiling."
 
 [lib]

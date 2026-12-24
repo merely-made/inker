@@ -10,9 +10,6 @@ fn mask_forward(mut state: PortableViewState, carried: LayerSet) -> PortableView
     if !carried.contains(LayerSet::FORM) {
         state.form = None;
     }
-    if !carried.contains(LayerSet::SESSION) {
-        state.cookies.clear();
-    }
     if !carried.contains(LayerSet::DOM) {
         state.dom_snapshot = None;
     }
@@ -25,9 +22,6 @@ fn mask_forward(mut state: PortableViewState, carried: LayerSet) -> PortableView
 fn mask_back(mut back: BackState, carried: LayerSet) -> BackState {
     if !carried.contains(LayerSet::FORM) {
         back.form = None;
-    }
-    if !carried.contains(LayerSet::SESSION) {
-        back.cookies.clear();
     }
     if !carried.contains(LayerSet::NAV) {
         back.scroll = (0.0, 0.0);
@@ -58,7 +52,7 @@ pub fn flip_back(source: &dyn FlipBack, primary: &mut dyn FlipReceiver) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flip::api::{Cookie, FormValues};
+    use crate::flip::api::FormValues;
 
     struct MockDonor {
         layers: LayerSet,
@@ -98,10 +92,6 @@ mod tests {
             url: Some("https://example.com/p".into()),
             scroll: (0.0, 90.0),
             form: Some(FormValues(vec![("q".into(), "x".into())])),
-            cookies: vec![Cookie {
-                name: "sid".into(),
-                ..Cookie::default()
-            }],
             dom_snapshot: Some("<html></html>".into()),
             visual: None,
         }
@@ -114,7 +104,7 @@ mod tests {
             state: full_state(),
         };
         let mut receiver = MockReceiver {
-            layers: LayerSet::NAV | LayerSet::SESSION,
+            layers: LayerSet::NAV | LayerSet::VISUAL,
             got: None,
         };
         flip_forward(&donor, &mut receiver);
@@ -122,7 +112,6 @@ mod tests {
         match receiver.got.unwrap() {
             Carry::Forward(s) => {
                 assert_eq!(s.url.as_deref(), Some("https://example.com/p"));
-                assert_eq!(s.cookies.len(), 1);
                 assert!(s.form.is_none());
                 assert!(s.dom_snapshot.is_none());
             },
@@ -137,13 +126,13 @@ mod tests {
             state: full_state(),
         };
         let receiver = MockReceiver {
-            layers: LayerSet::NAV | LayerSet::SESSION,
+            layers: LayerSet::NAV | LayerSet::VISUAL,
             got: None,
         };
         let carried = forward_carried(&donor, &receiver);
         assert!(carried.contains(LayerSet::NAV));
         assert!(!carried.contains(LayerSet::FORM));
-        assert!(!carried.contains(LayerSet::SESSION));
+        assert!(!carried.contains(LayerSet::VISUAL));
     }
 
     #[test]
@@ -152,13 +141,9 @@ mod tests {
             url: "https://example.com/after-login".into(),
             scroll: (0.0, 40.0),
             form: Some(FormValues(vec![("q".into(), "y".into())])),
-            cookies: vec![Cookie {
-                name: "sid".into(),
-                ..Cookie::default()
-            }],
         });
         let mut primary = MockReceiver {
-            layers: LayerSet::NAV | LayerSet::SESSION,
+            layers: LayerSet::NAV | LayerSet::VISUAL,
             got: None,
         };
         assert!(flip_back(&source, &mut primary));
@@ -166,7 +151,7 @@ mod tests {
         match primary.got.unwrap() {
             Carry::Back(b) => {
                 assert_eq!(b.url, "https://example.com/after-login");
-                assert_eq!(b.cookies.len(), 1);
+                assert_eq!(b.scroll, (0.0, 40.0));
                 assert!(b.form.is_none());
             },
             Carry::Forward(_) => panic!("expected a back carry"),
