@@ -1,8 +1,11 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use genet_host_api::{
-    DocumentFetchKind, DocumentFetchResult, ResourceFetchPolicy, ResourceFetcher, ResourceRequest,
+    Destination, DocumentFetchKind, DocumentFetchResult, PageContext, ResourceFetchPolicy,
+    ResourceFetcher, ResourceRequest,
 };
+use netfetcher::{CookieStore, FetchContext, InMemoryCookieJar};
 
 use super::HttpResourceHost;
 use crate::RemoteFetcher;
@@ -206,7 +209,7 @@ fn rich_response_keeps_redirect_final_identity() {
 }
 
 #[test]
-fn configured_fetcher_revalidates_a_shared_cached_response() {
+fn a_page_s_style_is_kept_and_asked_about_again_when_stale() {
     let mut server = mockito::Server::new();
     let initial = server
         .mock("GET", "/revision.css")
@@ -225,11 +228,48 @@ fn configured_fetcher_revalidates_a_shared_cached_response() {
         .create();
     let fetcher = RemoteFetcher::new(ResourceFetchPolicy::default());
     let url = format!("{}/revision.css", server.url());
-    let first = fetcher.fetch_response(&url).expect("initial response");
-    let second = fetcher.fetch_response(&url).expect("revalidated response");
+    let page = PageContext::visited(format!("{}/", server.url()));
+    let style = || fetcher.fetch_for_page(&url, Destination::Style, &page);
+    let first = style().expect("initial style");
+    let second = style().expect("kept style");
     assert_eq!(first.bytes, second.bytes);
     initial.assert();
     revalidated.assert();
+}
+
+#[test]
+fn a_page_uses_its_hosts_cookies_on_its_own_site_only() {
+    let mut server = mockito::Server::new();
+    let own = server
+        .mock("GET", "/icon")
+        .match_header("cookie", "session=1")
+        .with_header("content-type", "image/png")
+        .with_body("own")
+        .create();
+    let others = server
+        .mock("GET", "/icon")
+        .match_header("cookie", mockito::Matcher::Missing)
+        .with_header("content-type", "image/png")
+        .with_body("shared")
+        .create();
+    let url = format!("{}/icon", server.url());
+    let jar = Arc::new(InMemoryCookieJar::new());
+    jar.set_cookie(&url.parse().unwrap(), "session=1; SameSite=Lax");
+    let mut context = FetchContext::permissive();
+    context.cookies = Box::new(jar);
+    let fetcher = RemoteFetcher::new(ResourceFetchPolicy::default()).with_context(context);
+    for (page, body) in [
+        (server.url(), "own"),
+        ("http://other.example/".to_owned(), "shared"),
+    ] {
+        let icon = fetcher
+            .fetch_for_page(&url, Destination::Image, &PageContext::visited(page))
+            .expect("a picture from any site");
+        assert_eq!(icon.bytes, body.as_bytes());
+        assert_eq!(icon.content_type.as_deref(), Some("image/png"));
+    }
+    own.assert();
+    others.assert();
 }
 
 #[test]
