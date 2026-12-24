@@ -5,7 +5,7 @@
 `script-rhai` is removed. `rhai` resolves in no family repository that records its resolve, and no
 other repository's manifest names it (Findings 31); that check stands in for L0's, whose inventory
 was read from source (Findings 11 to 16). L4 closed with every library function a consumer calls
-present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D46 are ruled; D30
+present in the fork and its Lua 5.4 suite count unchanged (Findings 33). D1 to D47 are ruled; D30
 replaces D22's fence tags. D34's heap ceiling runs through didgeridoo's bounded run (D36); Knot's
 readings still carry their own copy of it.
 
@@ -556,6 +556,21 @@ outcome. D1 to D31 are in answer order.
 
   Links: area The stack · draws on lua-evaluator D44, D45 · plans lua-evaluator L4 · summary didgeridoo 0.5.0 counts its memory in safe code and holds strings and threads by weak pointer.
 
+- **D47. `script-rustpython` is an experiment (Mark, 2026-12-23):** Evidence: `script-rustpython`
+  (2026-12-10) implements `ValueEngine` only, and none of Turnstone, Knot, Mere, Graphshell or Genet
+  names it (checked 2026-12-15). It is `publish = true` over a `rustpython-vm` taken from git alone,
+  which crates.io will not take. It is a workspace member, so every workspace build compiles the VM.
+  Its heap ceiling holds only where the host installs `script_rustpython::CountingAlloc` as its global
+  allocator, where didgeridoo counts for each VM (D44). Offered: "It's an experiment. Set
+  `publish = false` and drop it from default builds." Answer: "yep, accepted". What follows: the crate
+  is recorded as an experimental value-engine probe, set to `publish = false` and left out of the
+  default workspace build until a consumer asks for Python rules. Lua stays the one embedded scripting
+  language, as D1 ruled. Done 2026-12-24 (`bed2c03`): `publish = false`, and the crate is out of the
+  workspace's `default-members`; `-p script-rustpython` or `--workspace` still builds it. Outcome:
+  applies D1.
+
+  Links: area The stack · draws on lua-evaluator D1, D44 · summary script-rustpython is an unpublished experiment outside the default build; Lua stays the one embedded scripting language.
+
 ## Open questions
 
 1. Answered 2026-11-23 (D27): Rhai already written is refused with a message, in an error block (D31).
@@ -847,3 +862,5 @@ outcome. D1 to D31 are in answer order.
 - 2026-12-23: D46 met. `didgeridoo` 0.5.0 and `didgeridoo-util` 0.5.0 (`1ec9a9c`) and
   `script-didge` 0.0.2 (`59944af`) are on crates.io; Genet's change is `8d856577e32`. A project on
   the published crates alone refuses runaway scripts at 16 MiB and checks for wasm32.
+- 2026-12-24: D47 met in `bed2c03`. `script-rustpython` is `publish = false` and out of
+  `default-members`.

@@ -5,6 +5,13 @@
 > the single `components/verso-tile` *(historical citation)* <!-- doc-audit: historical-path --> crate on 2026-07-09 (its `api`, `flip`
 > and `scry` modules, plus the `genet-donor` feature). The paths below are
 > as of writing; the design they record is unchanged.
+> **Amendment, 2026-12-23.** `presentation-engines D2` (Mark, 2026-12-23): the
+> flip is library-only and no host is owed one. Turnstone's
+> `user_agent_taxonomy D18` (2026-12-12) allows no cookie copying between
+> engines, so these no longer stand: the session state layer in §3, "cookies
+> via API" in §4, the one-shot session export in §5, and "cookies carried" in
+> §7's V1 condition. The rest remains the design authority for a flip, should a
+> host ask for one.
 **Date**: 2026-06-10
 **Status**: Charter decision (Mark, 2026-06-10 conversation). The first-flip
 implementation now lives in the consolidated `verso-tile` crate, whose session

@@ -33,8 +33,8 @@ engine adapters.
 
 ### inker_docs/implementation_strategy/
 
-- [presentation_engines_plan](inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md) — **cut 2026-10-28**: engine routing and surface engines, the engine flip host, shared surface receiving, the polyglot block resolver.
-- [lua_evaluator_plan](inker_docs/implementation_strategy/2026-11-21_lua_evaluator_plan.md) — **Every phase met, 2026-11-23: `script-rhai` is removed; Knot, Scenograph and Turnstone run on Lua (`lua eval`, `lua-command`, `.lua` readings); `rhai` resolves nowhere in the family; scripts are held to a 16 MiB heap through didgeridoo's bounded run (D34, D36), and Lua is timed against Rhai (Findings 35)**: Lua on didgeridoo (the piccolo fork) replaced Rhai (D1). One crate, `script-didge`, behind the `BlockEvaluator` and `ValueEngine` seams, bounded by the VM's fuel. Old `rhai` fences and `.rhai` readings are refused with a message naming the Lua form (D27).
+- [presentation_engines_plan](inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md) — **cut 2026-10-28**: engine routing and surface engines, the engine flip host, shared surface receiving, the polyglot block resolver. **D1 to D3 ruled 2026-12-23**: Turnstone hosts the picker, the flip is library-only without its cookie carrier, and the engine adapters stay separate crates.
+- [lua_evaluator_plan](inker_docs/implementation_strategy/2026-11-21_lua_evaluator_plan.md) — **Every phase met, 2026-11-23: `script-rhai` is removed; Knot, Scenograph and Turnstone run on Lua (`lua eval`, `lua-command`, `.lua` readings); `rhai` resolves nowhere in the family; scripts are held to a 16 MiB heap through didgeridoo's bounded run (D34, D36), and Lua is timed against Rhai (Findings 35)**: Lua on didgeridoo (the piccolo fork) replaced Rhai (D1). One crate, `script-didge`, behind the `BlockEvaluator` and `ValueEngine` seams, bounded by the VM's fuel. Old `rhai` fences and `.rhai` readings are refused with a message naming the Lua form (D27). `script-rustpython` is an experiment, unpublished and outside the default build (D47, 2026-12-23).
 
 ## nematic_docs/ — the smolweb engine and knot composition
 
@@ -42,7 +42,7 @@ It describes `crates/nematic/` (`nematic`, `illume`).
 
 ### nematic_docs/implementation_strategy/
 
-- [smolweb_fidelity_plan](nematic_docs/implementation_strategy/2026-10-28_smolweb_fidelity_plan.md) — **cut 2026-10-28**: WS2 trust, Micron lanes 1 and 4, Turnstone S1 to S3, fetch actor adoption.
+- [smolweb_fidelity_plan](nematic_docs/implementation_strategy/2026-10-28_smolweb_fidelity_plan.md) — **cut 2026-10-28**: WS2 trust, Micron lanes 1 and 4, Turnstone S1 to S3, fetch actor adoption. **D1 ruled 2026-12-23**: the trust descriptor and per-call pin store are Errand's, the file store is Graphshell's, and the pin store overwrite is repaired first.
 - [micron_navigation_plan](nematic_docs/implementation_strategy/2026-10-28_micron_navigation_plan.md) — **cut 2026-10-28**: A1's Turnstone half and R1; keeps its decisions.
 - [polyglot_knot_design](nematic_docs/implementation_strategy/2026-05-08_polyglot_knot_design.md)
   (**retirement ruled 2026-12-12**, implementation open): historical
@@ -61,4 +61,5 @@ their own root because the charter is a separate argument.
 - [compatibility_view_charter](verso_docs/technical_architecture/2026-06-10_compatibility_view_charter.md)
   (**charter decision (Mark, 2026-06-10)**, pre-implementation: verso reborn as
   the engine-flip / compatibility-view seam — portable view-state carriers and
-  the one-hop invariant, minted at the first genet→scrying flip.)
+  the one-hop invariant, minted at the first genet→scrying flip. **Amended
+  2026-12-23** by `presentation-engines D2`: library-only, no session layer.)
