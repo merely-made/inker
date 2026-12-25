@@ -149,40 +149,21 @@ impl ReaderDocumentSession {
             };
             let id = self.accessibility_node_id(link.identity);
             links.push(DocumentA11yNode {
-                id,
                 parent: Some(root),
-                children: Vec::new(),
-                role: DocumentA11yRole::Link,
-                description: None,
                 name: Some(link.label),
-                value: None,
-                numeric_value: None,
-                numeric_minimum: None,
-                numeric_maximum: None,
-                table: Default::default(),
                 bounds: Some(bounds),
                 state: DocumentA11yState {
                     focused: self.focused_semantic == Some(id),
                     ..Default::default()
                 },
                 actions: vec![DocumentA11yAction::Focus],
+                ..DocumentA11yNode::new(id, DocumentA11yRole::Link)
             });
         }
         let mut nodes = vec![DocumentA11yNode {
-            id: root,
-            parent: None,
             children: links.iter().map(|link| link.id).collect(),
-            role: DocumentA11yRole::Document,
-            description: None,
             name: Some(title),
-            value: None,
-            numeric_value: None,
-            numeric_minimum: None,
-            numeric_maximum: None,
-            table: Default::default(),
-            bounds: None,
-            state: DocumentA11yState::default(),
-            actions: Vec::new(),
+            ..DocumentA11yNode::new(root, DocumentA11yRole::Document)
         }];
         nodes.extend(links);
         let support = DocumentA11ySupport::new(

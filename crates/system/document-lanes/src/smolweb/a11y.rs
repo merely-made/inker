@@ -5,8 +5,8 @@ use document_canvas::{InteractionKind, Rect, RenderedBlock, RenderedBlockKind};
 use inker::{
     A11yCapability, Block, DocumentA11yAction, DocumentA11yActionRequest, DocumentA11yBounds,
     DocumentA11yClickTarget, DocumentA11yNode, DocumentA11yNodeId, DocumentA11yPoint,
-    DocumentA11yProjection, DocumentA11yRole, DocumentA11yState, DocumentA11ySupport, InlineSpan,
-    MenuItemKind, MenuRow, inline_text,
+    DocumentA11yProjection, DocumentA11yRole, DocumentA11ySupport, InlineSpan, MenuItemKind,
+    MenuRow, inline_text,
 };
 
 use super::{Focus, SmolwebDocument, rect_contains};
@@ -312,20 +312,11 @@ fn node(
     bounds: Option<DocumentA11yBounds>,
 ) -> DocumentA11yNode {
     DocumentA11yNode {
-        id,
         parent,
         children,
-        role,
-        description: None,
         name,
-        value: None,
-        numeric_value: None,
-        numeric_minimum: None,
-        numeric_maximum: None,
-        table: Default::default(),
         bounds,
-        state: DocumentA11yState::default(),
-        actions: Vec::new(),
+        ..DocumentA11yNode::new(id, role)
     }
 }
 
