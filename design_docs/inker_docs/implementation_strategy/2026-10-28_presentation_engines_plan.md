@@ -114,10 +114,12 @@ Page capture P1 landed at the Inker boundary: host-minted request ids, viewport-
 ### R8. Weld, Scry and Graft adapter gates
 Adapter done when the surface contract preserves input units and explicit refusals, Weld exposes owned widget textures separately from new-window events, Weld and Scry carry transfer outcomes, Scry can hide a view and query the native WebView2 controller, and the Servo 0.9 adapter reports and forwards only the input it can deliver. Exercise direct and shared receiving paths; a producer call alone does not qualify Turnstone.
 
+`SurfaceSpawnRequest::request_filter` puts each request of a page to the host before it leaves (`inker/src/surface_engine/requests.rs`). The three adapters hand it to their engine, and `WebSurfaceCapabilities::request_filter` names what that engine loads without asking: web sockets in WebView2 and CEF, a shared worker's own requests in WebView2, and in Servo the address a redirect leads to. Servo can send only pages elsewhere. The WebKit producers of `scrying` take rule lists instead and don't offer it.
+
 Consumer gates remain separate: Weld's native supplementary-text and OS IME behavior, WebView2 search and effective zoom after settling, process-owned Servo recovery, supplier export and action support, Servo GPU synchronisation, and native Windows, macOS and Linux assistive-technology walks; the CEF-enabled Mere adapter and the combined Turnstone executable; and Windows native pixels and foreign accessibility as distinct gates. Producer build-out stays separate from the picker.
 - Done when: immutable adapter source adoption with one Inker type identity passes Turnstone's real two-page input, find, zoom, permission and teardown scenarios before Turnstone removes its host bridge.
 - Needs: Turnstone's lane; the selected consumer graph verified after the Knot, Redshank and Turnstone repins, in that order; broader Mere and Genet repins stay a separate decision.
-- Rulings: applies `turnstone:user_agent_taxonomy D9` (retire affected pages on recovery), `D11` (child contexts), `D12` (host destination, observed transfer outcomes, source page retained) and `D14` (ask each time for an ambiguous server or proxy challenge) in Turnstone's `design_docs/2026-11-02_user_agent_taxonomy_plan.md`.
+- Rulings: applies `turnstone:user_agent_taxonomy D9` (retire affected pages on recovery), `D11` (child contexts), `D12` (host destination, observed transfer outcomes, source page retained), `D14` (ask each time for an ambiguous server or proxy challenge) and `D21` (filter lists in the adapters' interception hooks) in Turnstone's `design_docs/2026-11-02_user_agent_taxonomy_plan.md`.
 - From: `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:186, 218-227, 274-276, 290-291, 306-316, 333-338`
 
 ### R9. Scry compositing tails
@@ -335,6 +337,7 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 - 2026-12-23: D1 to D3 ruled; nothing built. The removal of the flip's cookie carrier (D2) waited on the trust store repair; Inker's half landed 2026-12-24 (`bed2c03`).
 - 2026-12-24: open question 8 and Findings brought in line with the finished Lua evaluator plan. Doc only.
 - 2026-12-24: D2's Inker half landed in `bed2c03`: the flip carries no cookies. Graphshell's `cookies_flip.rs` is still to go.
+- 2026-12-24: R8 adds `RequestFilter`: a host can pass, stop or redirect what a page in Weld, Scry or Graft asks for. The host that uses it is Turnstone, for its filter lists.
 
 ## Received from the backlog holder, 2026-10-28
 

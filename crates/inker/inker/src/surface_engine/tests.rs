@@ -295,6 +295,7 @@ fn stub_request() -> SurfaceSpawnRequest {
             user_data_dir: "/tmp/test-profile".into(),
         },
         fence_handle: None,
+        request_filter: None,
     }
 }
 

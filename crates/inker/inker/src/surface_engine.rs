@@ -84,18 +84,19 @@ pub enum NativeSurfaceHost {
     Win32 { hwnd: std::num::NonZeroIsize },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineProfileBinding {
     pub user_data_dir: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SurfaceSpawnRequest {
     pub url: String,
     pub width: u32,
     pub height: u32,
     pub profile: EngineProfileBinding,
     pub fence_handle: Option<u64>,
+    pub request_filter: Option<RequestFilter>,
 }
 
 mod frame;
@@ -106,6 +107,9 @@ pub use input::*;
 
 mod events;
 pub use events::*;
+
+mod requests;
+pub use requests::*;
 
 pub trait SurfaceEngine: Send + Sync {
     fn engine_id(&self) -> &str;

@@ -431,6 +431,7 @@ pub fn map_capabilities(caps: ScryingCapabilities) -> InkerWebSurfaceCapabilitie
                 "scrying-engine has no verified context-menu event source for this backend",
             ),
         },
+        request_filter: capability_status(features.request_filter),
         drag_drop: DragDropCapabilities {
             host_to_page: WebFeatureStatus::unsupported(
                 "scrying's portable DragInput does not carry DataTransfer items",
@@ -511,6 +512,8 @@ fn backend_name(backend: ScryingBackend) -> &'static str {
 
 mod events;
 pub use events::*;
+mod requests;
+pub use requests::map_request_filter;
 
 #[cfg(test)]
 mod tests;

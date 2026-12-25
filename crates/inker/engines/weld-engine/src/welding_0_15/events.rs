@@ -379,6 +379,7 @@ pub fn map_capabilities(
             "authentication challenges are auto-cancelled for this Welding surface",
         ),
         context_menus: supported(caps.context_menus),
+        request_filter: supported(caps.request_filter),
         drag_drop: DragDropCapabilities {
             host_to_page: supported(caps.drag_drop),
             page_to_host: supported(caps.drag_drop),

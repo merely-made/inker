@@ -120,6 +120,7 @@ mod tests {
                 user_data_dir: "/tmp/test-profile".into(),
             },
             fence_handle: None,
+            request_filter: None,
         }
     }
 

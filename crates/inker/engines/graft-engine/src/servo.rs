@@ -19,6 +19,7 @@ use crate::{GraftFrame, GraftProducerFactory, GraftSurface};
 
 mod hosted;
 pub use hosted::ServoRecoveryHandle;
+mod requests;
 
 pub use grafting_servo::{
     A11yFocusPolicy, ServoProducerConfig, active_views, grafting, parse_gpu_sync, pump, servo,
@@ -184,6 +185,11 @@ impl GraftProducerFactory for ServoGraftFactory {
                 "Servo import owns synchronization; raw spawn fences are unsupported".into(),
             ));
         }
+        let filter = request.request_filter.as_ref();
+        let filter = filter.map(requests::map_request_filter);
+        self.inner
+            .set_request_filter(filter.clone())
+            .map_err(map_error)?;
         let inner = self
             .inner
             .build(&ServoViewRequest {
@@ -192,6 +198,7 @@ impl GraftProducerFactory for ServoGraftFactory {
                 height: request.height,
             })
             .map_err(map_error)?;
+        inner.set_request_filter(filter);
         Ok(Box::new(ServoGraftSurface { inner }))
     }
 }
@@ -440,6 +447,10 @@ impl GraftSurface for ServoGraftSurface {
             detail:
                 "down/move/up and Shift wheel; mouse modifiers, rich fields and cancellation are not projected"
                     .into(),
+        };
+        caps.request_filter = WebFeatureStatus::Partial {
+            detail: "where a redirect leads is not asked, and only pages can be sent elsewhere"
+                .into(),
         };
         caps.degradation_reasons.push("IME commits only; preedit, physical key codes, scripts, cookies, permissions and browser tools remain unavailable".into());
         caps

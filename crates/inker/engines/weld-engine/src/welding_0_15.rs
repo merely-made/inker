@@ -518,5 +518,8 @@ pub use convert::*;
 mod events;
 pub use events::*;
 
+mod requests;
+pub use requests::map_request_filter;
+
 #[cfg(test)]
 mod tests;
