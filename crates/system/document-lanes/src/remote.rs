@@ -139,6 +139,7 @@ impl HttpResourceHost {
                 }
                 .to_owned();
                 let redirected = response.url_list.len() > 1;
+                let referrer = Some(response.shown_referrer());
                 let mut body = response.body;
                 let mut bytes = BytesMut::new();
                 while let Some(chunk) = body.next_chunk().await {
@@ -157,6 +158,7 @@ impl HttpResourceHost {
                     headers,
                     response_type,
                     redirected,
+                    referrer,
                 })
             })
             .await
