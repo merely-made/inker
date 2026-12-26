@@ -220,6 +220,7 @@ impl<'a> Builder<'a> {
             key,
             data: font.data.data().to_vec().into(),
             index: font.index,
+            axes: Vec::new(),
         });
         self.face_keys.insert(face, key);
         Some(key)
