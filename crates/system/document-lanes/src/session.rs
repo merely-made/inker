@@ -1,5 +1,7 @@
 use std::any::Any;
 
+use document_session_api::{Coverage, DocumentIssue, Heading, Inspection, InspectionField, InspectionLimit};
+
 use document_canvas::InteractionKind;
 #[cfg(feature = "smolweb")]
 use genet_host_api::ResourceFetcher;
@@ -94,6 +96,25 @@ pub struct SmolwebDocumentSession {
     doc: SmolwebDocument,
     viewport: (u32, u32),
     accessibility: std::cell::RefCell<crate::smolweb::AccessibilityNodeIds>,
+}
+
+fn headings(document: &EngineDocument) -> Vec<Heading> {
+    use inker::Block;
+    let mut headings = Vec::new();
+    let mut pending: Vec<_> = document.blocks.iter().rev().collect();
+    while let Some(block) = pending.pop() {
+        match block {
+            Block::Heading { level, spans } => headings.push(Heading {
+                level: *level,
+                text: inker::inline_text(spans),
+            }),
+            Block::Presented { block, .. } => pending.push(block),
+            Block::Quote { blocks } => pending.extend(blocks.iter().rev()),
+            Block::List { items, .. } => pending.extend(items.iter().flatten().rev()),
+            _ => {}
+        }
+    }
+    headings
 }
 
 impl SmolwebDocumentSession {
@@ -260,9 +281,36 @@ impl DocumentSession<Scene> for SmolwebDocumentSession {
         self.doc
             .dispatch_accessibility_action(&self.accessibility.borrow(), request)
     }
+    fn content_revision(&self) -> Option<u64> {
+        Some(self.doc.content_revision())
+    }
+
+    fn inspect_field(
+        &self,
+        field: InspectionField,
+        expected_revision: u64,
+    ) -> Result<Inspection, DocumentIssue> {
+        let revision = self.doc.content_revision();
+        if revision != expected_revision {
+            return Err(DocumentIssue::ContentChanged);
+        }
+        match field {
+            InspectionField::Headings => {
+                let values = headings(self.doc.document());
+                let coverage = if self.doc.source_complete() {
+                    Coverage::Complete(values)
+                } else {
+                    Coverage::Partial(values, InspectionLimit::IncompleteSource)
+                };
+                Ok(Inspection::Headings { revision, coverage })
+            }
+        }
+    }
+
     fn inspect(&self) -> Option<inker::ContentReport> {
         Some(inker::ContentReport {
             title: self.doc.document().title.clone(),
+            headings: headings(self.doc.document()).into_iter().map(|h| h.text).collect(),
             links: self
                 .doc
                 .document()

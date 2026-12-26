@@ -200,9 +200,12 @@ fn reader_appearances_share_content_but_keep_viewport_and_scroll_independent() {
         "each appearance lays out at its own viewport width"
     );
 
+    let first_offset = first.scroll_y();
+    let second_offset = second.scroll_y();
     let second_before = second.links();
     assert!(first.scroll_by(0.0, 80.0), "the narrow appearance scrolls");
-    assert_ne!(first.links(), second_before, "first appearance moved");
+    assert!(first.scroll_y() > first_offset, "first appearance moved");
+    assert_eq!(second.scroll_y(), second_offset);
     assert_eq!(
         second.links(),
         second_before,

@@ -135,6 +135,8 @@ impl SmolwebDocument {
         Self {
             document,
             source_content_type: None,
+            content_revision: 1,
+            source_complete: true,
             style,
             reading: None,
             find: Default::default(),

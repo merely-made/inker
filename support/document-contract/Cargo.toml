@@ -1,0 +1,18 @@
+[package]
+name = "document-contract"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dev-dependencies]
+inker.workspace = true
+document-session-api.workspace = true
+webcue.workspace = true
+netrender.workspace = true
+genet-cue = { version = ">=0.2.0,<0.3.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
+genet-documents = { git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false, features = ["livery"] }
+genet-presenter = { git = "https://github.com/merely-made/genet.git", branch = "main" }
+
+[lints]
+workspace = true

@@ -2,13 +2,19 @@ use crate::{DocumentSession, SessionInput, SessionInputResult};
 use std::{collections::VecDeque, time::Duration};
 use webcue::{document::*, *};
 
+enum Pending {
+    Command(Command),
+    Inspect { field: InspectionField, revision: u64 },
+}
+
 pub struct SessionSurface<F> {
     session: Box<dyn DocumentSession<F>>,
     protocol: Protocol,
     report: CapabilityReport,
     viewport: Viewport,
     address: String,
-    commands: VecDeque<(RequestKey, Command)>,
+    commands: VecDeque<(RequestKey, Pending)>,
+    reported_content: Option<u64>,
     publications: PublicationTracker,
     semantics: bool,
     visible: bool,
@@ -50,6 +56,7 @@ impl<F: 'static> SessionSurface<F> {
     ) -> Result<Self> {
         let viewport = viewport.validate()?;
         let caps = session.document_capabilities();
+        let inspectable = session.content_revision().is_some();
         let report = CapabilityReport::new(
             BackendIdentity { engine, version: None, platform: platform_id().into(),
                 build_features: vec!["retained-session".into()] },
@@ -62,6 +69,8 @@ impl<F: 'static> SessionSurface<F> {
                     _ => Support::Partial("new forward queries; stepping uses the document extension".into()),
                 },
                 Feature::Zoom => support(caps.page_zoom.clone()),
+                Feature::Inspect if inspectable => Support::Supported,
+                Feature::Inspect => Support::Unsupported("session does not expose revisioned fields".into()),
                 Feature::Mouse | Feature::Keyboard | Feature::Text | Feature::Focus | Feature::Scroll =>
                     Support::Partial("canonical retained dispatch; each input result reports whether this session handled it".into()),
                 Feature::Ime => Support::Partial("canonical retained composition; logical caret geometry when supplied by the session; acceptance is per input and the host applies window placement and device scale".into()),
@@ -76,6 +85,7 @@ impl<F: 'static> SessionSurface<F> {
             viewport,
             address,
             commands: VecDeque::new(),
+            reported_content: None,
             publications: PublicationTracker::new(scope),
             semantics: false,
             visible: true,
@@ -193,6 +203,7 @@ impl<F: 'static> SessionSurface<F> {
     }
     fn publish(&mut self) -> Result<()> {
         self.flush_retirement()?;
+        self.publish_content_revision()?;
         self.publish_text_input()?;
         if !self.semantics {
             return Ok(());
@@ -204,6 +215,15 @@ impl<F: 'static> SessionSurface<F> {
                 publication,
                 payload: SemanticPayload::Snapshot(projection),
             })?;
+        }
+        Ok(())
+    }
+    fn publish_content_revision(&mut self) -> Result<()> {
+        if let Some(current) = self.session.content_revision()
+            && self.reported_content != Some(current)
+        {
+            self.protocol.emit(Event::ContentRevision(current))?;
+            self.reported_content = Some(current);
         }
         Ok(())
     }
@@ -287,15 +307,8 @@ impl<F: 'static> Surface for SessionSurface<F> {
     fn request(&mut self, id: RequestId, command: Command) -> Result<RequestKey> {
         self.shared_stream_claimed = true;
         self.protocol.ensure_live()?;
-        if !self.report.feature(command.feature()).permits()
-            || matches!(
-                command,
-                Command::Find {
-                    backwards: true,
-                    ..
-                }
-            )
-        {
+        self.report.require(command.feature())?;
+        if matches!(command, Command::Find { backwards: true, .. }) {
             return Err(Error::Unsupported(
                 "command is not exposed by this retained adapter".into(),
             ));
@@ -306,19 +319,40 @@ impl<F: 'static> Surface for SessionSurface<F> {
         if self.commands.len() >= 128 {
             return Err(Error::Backpressure);
         }
+        let pending = match command {
+            Command::Inspect(field) => Pending::Inspect {
+                field,
+                revision: self.session.content_revision().ok_or_else(|| {
+                    Error::Unsupported("session does not expose revisioned fields".into())
+                })?,
+            },
+            command => Pending::Command(command),
+        };
         let key = self.protocol.accept(id)?;
-        self.commands.push_back((key, command));
+        self.commands.push_back((key, pending));
         Ok(key)
     }
     fn semantic_action(&mut self, action: SemanticAction) -> Result<()> {
         self.shared_stream_claimed = true;
         self.protocol.ensure_live()?;
         self.publications.validate(action.publication())?;
-        let SemanticAction::Document { action, .. } = action else {
+        let SemanticAction::Document { action, publication } = action else {
             return Err(Error::Unsupported(
                 "retained document semantics required".into(),
             ));
         };
+        if action.action == DocumentA11yAction::Click {
+            self.ensure_visible()?;
+            dispatch_document_click(
+                self.session.as_mut(),
+                &mut self.protocol,
+                &mut self.publications,
+                publication,
+                &action,
+            )?;
+            self.text_input_ready = false;
+            return Ok(());
+        }
         let projection = self
             .session
             .accessibility_projection()
@@ -330,29 +364,7 @@ impl<F: 'static> Surface for SessionSurface<F> {
         {
             return Err(Error::Stale);
         }
-        self.protocol.ensure_observations(7)?;
-        if action.action == DocumentA11yAction::Click {
-            let target = self
-                .session
-                .accessibility_click_target(action.target)
-                .filter(|target| target.revision == action.revision)
-                .ok_or(Error::Stale)?;
-            self.invalidate();
-            self.flush_retirement()?;
-            for state in [SessionButtonState::Pressed, SessionButtonState::Released] {
-                let result = self.dispatch(SessionInput::PointerButton {
-                    x: target.point.x,
-                    y: target.point.y,
-                    button: SessionPointerButton::Primary,
-                    state,
-                    modifiers: SessionModifiers::default(),
-                })?;
-                for event in document_input_events(result) {
-                    self.protocol.emit(event)?;
-                }
-            }
-            return Ok(());
-        }
+        self.protocol.ensure_observations(1)?;
         self.invalidate();
         self.flush_retirement()?;
         if self.session.dispatch_accessibility_action(&action) {
@@ -363,12 +375,28 @@ impl<F: 'static> Surface for SessionSurface<F> {
     }
     fn advance(&mut self, now: Duration) -> Result<()> {
         self.protocol.ensure_live()?;
-        if !self.commands.is_empty() {
+        self.flush_retirement()?;
+        self.publish_content_revision()?;
+        if matches!(self.commands.front(), Some((_, Pending::Command(_)))) {
             self.protocol.ensure_observations(2)?;
-            let (key, command) = self.commands.pop_front().unwrap();
-            self.invalidate();
-            self.flush_retirement()?;
-            let result = self.execute(command);
+        }
+        if let Some((key, pending)) = self.commands.pop_front() {
+            let result = match pending {
+                Pending::Inspect { field, revision } => self.session
+                    .inspect_field(field, revision)
+                    .and_then(|answer| {
+                        if answer.revision() != revision {
+                            return Err(DocumentIssue::ContentChanged);
+                        }
+                        Ok(Reply::Inspection(answer))
+                    })
+                    .map_err(Error::Document),
+                Pending::Command(command) => {
+                    self.invalidate();
+                    self.flush_retirement()?;
+                    self.execute(command)
+                }
+            };
             self.protocol.settle(key, result)?;
         }
         if !self.session.settled() {
@@ -380,6 +408,7 @@ impl<F: 'static> Surface for SessionSurface<F> {
     fn poll_event(&mut self) -> Option<Envelope> {
         self.shared_stream_claimed = true;
         let _ = self.flush_retirement();
+        let _ = self.publish_content_revision();
         let _ = self.publish_text_input();
         self.protocol.poll()
     }

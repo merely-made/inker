@@ -57,6 +57,8 @@ impl Default for SmolwebInlineMediaPolicy {
 pub struct SmolwebDocument {
     document: Arc<EngineDocument>,
     source_content_type: Option<String>,
+    content_revision: u64,
+    source_complete: bool,
     style: DocumentStyleSheet,
     reading: Option<crate::ReadingPreferences>,
     find: crate::reading_find::ReadingFind,

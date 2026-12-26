@@ -1,7 +1,8 @@
 # Presentation engines: routing, the flip, shared receiving and the block resolver
 
-**Status 2026-12-16.** [Q4](#q4-retained-link-activation) and
-[Q5](#q5-gemtext-heading-inspection) are planned. Both proofs remain open.
+**Status 2026-12-26.** [Q4](#q4-retained-link-activation) compares both
+retained adapters. [Q5](#q5-gemtext-heading-inspection) compares the direct
+reader with its public Cue binding.
 
 **Status:** 2026-10-28: cut from `2026-06-15_engine_picker_and_pluggability_plan.md`, `2026-06-23_genet_scrying_flipcarrier_plan.md`, `2026-10-22_shared_surface_receiving_plan.md` and `2026-06-13_polyglot_block_resolver_plan.md`, archived in `archive_docs/2026-10-28/`. The library halves are built: `EngineRoutePolicy` and `is_surface_engine` in `inker::routing`, the Graft and Weld `SurfaceEngine` impls, `inker::flip` behind the `genet-donor` feature, the page capture contract at the Inker boundary, and bounded Genet, Pelt and Graphshell shared receiving. Open: every host-facing picker phase (no host has carried them since meerkat left), a host that fires the flip, a real flip-back, concrete native browser receiving with its platform qualification, and the polyglot block resolver, which is plan-only.
 
@@ -196,7 +197,7 @@ R2 covers route diagnostics. A declaration describes what a provider offers.
 Limit the live capability report to operations the installed binding can
 deliver.
 
-In [SessionSurface](../../../crates/inker/inker/src/cue.rs), use Webcue's
+[SessionSurface](../../../crates/inker/inker/src/cue.rs) uses Webcue’s
 shared retained click dispatcher. Keep the existing session, logical
 coordinates, publication retirement and ordered event stream. Forward
 document refusals intact. Leave routing, fetching and history to the host.
@@ -212,9 +213,8 @@ cannot close this check. Record a blocked native run as open.
 
 ### Q5. Gemtext heading inspection
 
-Implement Genet's second proof in
-[SmolwebDocumentSession](../../../crates/system/document-lanes/src/session.rs).
-Read the current `EngineDocument` in document order. For Gemtext, use
+[SmolwebDocumentSession](../../../crates/system/document-lanes/src/session.rs)
+reads the current `EngineDocument` in document order. For Gemtext, use
 `Block::Heading` and `inline_text`. Keep level, text and duplicates. Leave
 the title, outgoing links and painted-element outline independent. Use the
 same heading walk to populate `inspect().headings` for existing callers.
@@ -327,6 +327,24 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 - 2026-10-06: the resolver's wasm seam moved: `registry::mod_loader` (`crates/system/registry/src/mod_loader.rs`) on wasmtime 45; `RhaiEvaluator` (`crates/script/rhai/src/lib.rs`) is the only `BlockEvaluator`. The evaluator half was superseded on 2026-11-23; see the 2026-12-24 finding. From: `archive_docs/2026-10-28/2026-06-13_polyglot_block_resolver_plan.md:22-26, 151-156`
 
 ## Progress
+
+- 2026-12-26. The [Q4 receiver](../../../support/document-contract/tests/link.rs)
+  uses Genet engines only as test dependencies. Run
+  `cargo test -p document-contract --test link -- --ignored` with a native
+  wgpu adapter. On Linux both real receivers dispatched the same two inputs
+  and exactly one host navigation request. Both rejected a repeated key.
+  Q4 and Q5 passed again with Genet `b473e77f840` and Cue `801b16e`
+  from Git. The Q4 dependency tree resolved one `document-session-api`
+  0.3.1 and one `webcue` 0.4.0.
+- 2026-12-26. The [Q5 checks](../../../crates/system/document-lanes/tests/headings.rs)
+  passed all seven cases on Linux with
+  `cargo test -p mere-lanes --features smolweb --test headings`.
+  The publication check resolves a visible Gemtext link before the read,
+  then uses that same action after completion.
+  Each replacement installs a complete source by default. The source owner
+  calls `set_source_complete(false)` on a streamed prefix before handing it
+  to the reader. Finishing that prefix changes its revision even if the text
+  stays the same. A new appearance retains the source coverage.
 
 - 2026-12-16. Specified Q4 and Q5 as the first document contract proofs.
   Implementation and receiving tests remain open.

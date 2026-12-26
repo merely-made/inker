@@ -65,6 +65,7 @@ impl SmolwebDocument {
             self.inline_media,
         );
         appearance.source_content_type = self.source_content_type.clone();
+        appearance.source_complete = self.source_complete;
         appearance.theme = self.theme.clone();
         appearance.color_mode = self.color_mode;
         appearance.fonts = self.fonts.clone();
@@ -174,7 +175,30 @@ impl SmolwebDocument {
         self.source_content_type = input.content_type.clone();
     }
 
+    pub fn content_revision(&self) -> u64 {
+        self.content_revision
+    }
+
+    pub fn source_complete(&self) -> bool {
+        self.source_complete
+    }
+
+    pub fn set_source_complete(&mut self, complete: bool) {
+        if self.source_complete != complete {
+            self.advance_content_revision();
+            self.source_complete = complete;
+        }
+    }
+
+    fn advance_content_revision(&mut self) {
+        self.content_revision = self.content_revision
+            .checked_add(1)
+            .expect("document content revision exhausted");
+    }
+
     pub fn replace_document(&mut self, document: EngineDocument) {
+        self.advance_content_revision();
+        self.source_complete = true;
         self.pending_reading = if document.address == self.document.address {
             self.reading_anchor()
         } else {
