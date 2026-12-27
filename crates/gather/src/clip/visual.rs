@@ -1,5 +1,82 @@
 use super::*;
 
+/// Original observation. Only `png_bytes` travel in a pixels-only export.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CapturedPixels {
+    pub png_bytes: Vec<u8>,
+    pub image_size: (u32, u32),
+    pub surface_size: (u32, u32),
+    /// Top-left origin in the observed bitmap, followed by width and height.
+    pub bounds: (u32, u32, u32, u32),
+}
+
+impl CapturedPixels {
+    /// A partial overlap is a private correspondence, not an authorization
+    /// to copy the intersected text, layer or underlying source.
+    pub fn intersects(&self, part: &ClipRect) -> bool {
+        let Some((x, y, w, h)) = pixel_bounds(self.image_size, self.surface_size, part) else {
+            return false;
+        };
+        let (cx, cy, cw, ch) = self.bounds;
+        x < cx.saturating_add(cw)
+            && y < cy.saturating_add(ch)
+            && cx < x.saturating_add(w)
+            && cy < y.saturating_add(h)
+    }
+}
+
+fn pixel_bounds(
+    image: (u32, u32),
+    surface: (u32, u32),
+    rect: &ClipRect,
+) -> Option<(u32, u32, u32, u32)> {
+    let axis = |pos: f32, len: f32, bitmap: u32, logical: u32| {
+        if !pos.is_finite() || !len.is_finite() || len <= 0.0 || logical == 0 || bitmap == 0 {
+            return None;
+        }
+        let scale = f64::from(bitmap) / f64::from(logical);
+        let lo = (f64::from(pos) * scale)
+            .floor()
+            .clamp(0., f64::from(bitmap)) as u32;
+        let hi = ((f64::from(pos) + f64::from(len)) * scale)
+            .ceil()
+            .clamp(0., f64::from(bitmap)) as u32;
+        (lo < hi).then(|| (lo, hi - lo))
+    };
+    let (x, w) = axis(rect.x, rect.width, image.0, surface.0)?;
+    let (y, h) = axis(rect.y, rect.height, image.1, surface.1)?;
+    Some((x, y, w, h))
+}
+
+fn cropped_pixels(
+    snapshot_png: &[u8],
+    surface: (u32, u32),
+    rect: &ClipRect,
+) -> Option<((u32, u32), (u32, u32, u32, u32), image::RgbaImage)> {
+    let image = image::load_from_memory_with_format(snapshot_png, image::ImageFormat::Png).ok()?;
+    let size = (image.width(), image.height());
+    let bounds = pixel_bounds(size, surface, rect)?;
+    let (x, y, w, h) = bounds;
+    Some((size, bounds, image.crop_imm(x, y, w, h).into_rgba8()))
+}
+
+/// Re-encode only the cropped RGBA pixels. Source PNG chunks, comments,
+/// profiles and unselected image data must never enter the retained crop.
+pub fn capture_pixels(
+    snapshot_png: &[u8],
+    surface_size: (u32, u32),
+    rect: &ClipRect,
+) -> Option<CapturedPixels> {
+    let (image_size, bounds, crop) = cropped_pixels(snapshot_png, surface_size, rect)?;
+    let png_bytes = encode_png_rgba(crop.as_raw(), crop.width(), crop.height())?;
+    Some(CapturedPixels {
+        png_bytes,
+        image_size,
+        surface_size,
+        bounds,
+    })
+}
+
 pub fn attach_cropped_visual(
     fragment: &mut ClipFragment,
     snapshot_png: &[u8],
@@ -8,29 +85,13 @@ pub fn attach_cropped_visual(
     let Some(rect) = fragment.rect.as_ref() else {
         return false;
     };
-    if rect.width <= 1.0 || rect.height <= 1.0 || snapshot_png.is_empty() {
-        return false;
-    }
-    let Ok(image) = image::load_from_memory(snapshot_png) else {
+    let Some((_, (_, _, width, height), cropped)) =
+        cropped_pixels(snapshot_png, surface_size, rect)
+    else {
         return false;
     };
-    let rgba = image.to_rgba8();
-    let (image_w, image_h) = rgba.dimensions();
-    if image_w == 0 || image_h == 0 {
-        return false;
-    }
-    let scale_x = image_w as f32 / surface_size.0.max(1) as f32;
-    let scale_y = image_h as f32 / surface_size.1.max(1) as f32;
-    let x = scaled_start(rect.x, scale_x, image_w);
-    let y = scaled_start(rect.y, scale_y, image_h);
-    let width = scaled_len(rect.width, scale_x, image_w - x);
-    let height = scaled_len(rect.height, scale_y, image_h - y);
-    if width == 0 || height == 0 {
-        return false;
-    }
 
     const CLIP_VISUAL_MAX: u32 = 1024;
-    let cropped = image::imageops::crop_imm(&rgba, x, y, width, height).to_image();
     let cropped = if width > CLIP_VISUAL_MAX || height > CLIP_VISUAL_MAX {
         image::DynamicImage::ImageRgba8(cropped)
             .thumbnail(CLIP_VISUAL_MAX, CLIP_VISUAL_MAX)
@@ -50,22 +111,6 @@ pub fn attach_cropped_visual(
         data_uri,
     });
     true
-}
-
-pub(super) fn scaled_start(value: f32, scale: f32, limit: u32) -> u32 {
-    if limit == 0 {
-        return 0;
-    }
-    (value.max(0.0) * scale)
-        .floor()
-        .clamp(0.0, (limit - 1) as f32) as u32
-}
-
-pub(super) fn scaled_len(value: f32, scale: f32, limit: u32) -> u32 {
-    if limit == 0 {
-        return 0;
-    }
-    (value.max(1.0) * scale).ceil().clamp(1.0, limit as f32) as u32
 }
 
 pub(super) fn encode_png_rgba(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {

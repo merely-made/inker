@@ -542,8 +542,9 @@ mod tests;
 #[path = "clip/visual.rs"]
 mod visual;
 
-pub use visual::attach_cropped_visual;
+pub use visual::{CapturedPixels, attach_cropped_visual, capture_pixels};
 
+#[cfg(test)]
 use visual::encode_png_rgba;
 
 use visual::visual_block;

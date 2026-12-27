@@ -1,6 +1,7 @@
 use eidetic::{Hash, ManifestId, clip_profile::PortableClipV1};
 pub use gather::portable_clip::ClipLimits;
 use inker::{Block, EngineDocument, InlineSpan};
+mod selections;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{
     fs::File,
@@ -66,6 +67,7 @@ pub struct ClipView {
 pub enum ClipBody {
     Text(String),
     Voice(Vec<u8>),
+    Parts(Vec<Block>),
 }
 
 pub struct ClipExport {
@@ -85,10 +87,9 @@ pub async fn export_body(
         .checked_mul(16)
         .and_then(|n| n.checked_add(policy.max_record_bytes as u64))
         .ok_or("Clip wire budget overflow")?;
-    let package =
-        gather::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
-            .await
-            .map_err(|e| e.to_string())?;
+    let package = gather::portable_clip::export_whole_clip(store, sealer, id, policy)
+        .await
+        .map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec(&package).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > wire_limit {
         return Err("Clip package exceeds its configured wire budget".into());
@@ -105,13 +106,20 @@ pub async fn read_store(
     id: ManifestId,
     policy: ClipLimits,
 ) -> eidetic::Result<ClipView> {
-    let package =
-        gather::portable_clip::export_selected_clip(store, sealer, id, &["body".into()], policy)
-            .await?;
-    if package.clip.parts.len() != 1 {
-        return Err(eidetic::Error::new(
-            "This clip needs a receiving adapter for its additional parts",
-        ));
+    let package = gather::portable_clip::read_local_clip(store, sealer, id, policy).await?;
+    if package.clip.parts.len() != 1
+        || (package.clip.parts[0].name != "body"
+            && !matches!(
+                package.clip.parts[0].media_type.as_str(),
+                "audio/wav" | "audio/x-wav"
+            ))
+    {
+        let blocks = selections::read(&package, policy)?;
+        return Ok(ClipView {
+            id,
+            clip: package.clip,
+            body: ClipBody::Parts(blocks),
+        });
     }
     let part = &package.clip.parts[0];
     let bytes = package
@@ -149,6 +157,7 @@ impl ClipView {
             spans: vec![InlineSpan::Text(self.clip.title.clone())],
         }];
         match &self.body {
+            ClipBody::Parts(parts) => blocks.extend(parts.iter().cloned()),
             ClipBody::Text(body) => blocks.push(Block::Paragraph {
                 spans: vec![InlineSpan::Text(body.clone())],
             }),
@@ -175,6 +184,17 @@ impl ClipView {
             });
         }
         for anchor in &self.clip.anchors {
+            if anchor.units == "selection-time/v1" {
+                if let Some((ticks, rate)) =
+                    gather::portable_clip::segment_duration(&self.clip, &anchor.source)
+                {
+                    blocks.push(Block::MetadataRow {
+                        label: format!("Selected duration ({})", anchor.source),
+                        value: format!("{:.3} seconds", ticks as f64 / rate as f64),
+                    });
+                }
+                continue;
+            }
             blocks.push(Block::MetadataRow {
                 label: format!("Source anchor ({})", anchor.units),
                 value: anchor.source.clone(),
@@ -224,14 +244,17 @@ impl ClipView {
                 });
             }
         }
-        blocks.push(Block::Paragraph {
-            spans: vec![InlineSpan::Link {
-                url: format!("{}/export", address(self.id)),
-                title: None,
-                spans: vec![InlineSpan::Text("Export selected clip".into())],
-                predicate: None,
-            }],
-        });
+        if !gather::portable_clip::requires_export_grant(&self.clip) {
+            blocks.push(Block::Paragraph {
+                spans: vec![InlineSpan::Link {
+                    url: format!("{}/export", address(self.id)),
+                    title: None,
+                    spans: vec![InlineSpan::Text("Export selected clip".into())],
+                    predicate: None,
+                }],
+            });
+        }
+        let navigation = selections::navigation(self, &mut blocks);
         EngineDocument {
             address: address(self.id),
             title: Some(self.clip.title.clone()),
@@ -240,7 +263,7 @@ impl ClipView {
             provenance: inker::DocumentProvenance::for_engine(ENGINE_ID, &address(self.id)),
             trust: inker::DocumentTrustState::Unknown,
             diagnostics: vec![],
-            navigation: Default::default(),
+            navigation,
             blocks,
         }
     }

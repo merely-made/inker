@@ -8,6 +8,13 @@ use eidetic::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+mod disclosure;
+pub use disclosure::{
+    Approval, InternalLink, LocalClip, SelectionReading, export_reviewed_clip, export_whole_clip,
+    read_local_clip, requires_export_grant, segment_anchor, segment_duration,
+    validate_reviewed_clip,
+};
+
 #[derive(Clone, Copy, Debug)]
 pub struct ClipLimits {
     pub max_parts: usize,
@@ -205,6 +212,18 @@ pub async fn export_selected_clip(
     approved_roots: &[String],
     limits: ClipLimits,
 ) -> Result<ClipPackageV1> {
+    let (package, legacy) =
+        load_content(store, sealer, retained_id, Some(approved_roots), limits).await?;
+    disclosure::legacy_export(package, legacy, approved_roots, limits)
+}
+
+async fn load_content(
+    store: &mut dyn Store,
+    sealer: Option<&dyn PayloadSealer>,
+    retained_id: ManifestId,
+    roots: Option<&[String]>,
+    limits: ClipLimits,
+) -> Result<(ClipPackageV1, bool)> {
     let manifest = eidetic::manifest::load_manifest(store, retained_id)
         .await?
         .ok_or_else(|| invalid("retained clip missing"))?;
@@ -216,6 +235,19 @@ pub async fn export_selected_clip(
             .await?
             .ok_or_else(|| invalid("retained clip missing"))?;
     check_record(&retained.clip, limits)?;
+    let all;
+    let approved_roots = match roots {
+        Some(roots) => roots,
+        None => {
+            all = retained
+                .clip
+                .parts
+                .iter()
+                .map(|p| p.name.clone())
+                .collect::<Vec<_>>();
+            &all
+        },
+    };
     if approved_roots.is_empty() || approved_roots.len() > limits.max_parts {
         return Err(invalid("no approved roots or too many roots"));
     }
@@ -238,6 +270,7 @@ pub async fn export_selected_clip(
             pending.extend(part.dependencies.iter().map(String::as_str));
         }
     }
+    let legacy = retained.clip.parts.len() == 1 && retained.clip.parts[0].name == "body";
     let mut clip = retained.clip;
     clip.parts.retain(|p| reached.contains(p.name.as_str()));
     let mut payloads = Vec::new();
@@ -271,11 +304,14 @@ pub async fn export_selected_clip(
             bytes,
         });
     }
-    Ok(ClipPackageV1 {
-        version: 1,
-        clip,
-        payloads,
-    })
+    Ok((
+        ClipPackageV1 {
+            version: 1,
+            clip,
+            payloads,
+        },
+        legacy,
+    ))
 }
 
 pub async fn import_clip_package(
@@ -285,6 +321,32 @@ pub async fn import_clip_package(
     context: &CaptureContext,
     limits: ClipLimits,
 ) -> Result<ManifestId> {
+    validate_package(package, limits)?;
+    let retained = RetainedClipV1 {
+        clip: package.clip.clone(),
+        private_backing: vec![],
+    };
+    if serde_json::to_vec(&retained)
+        .map_err(|e| invalid(e.to_string()))?
+        .len()
+        > limits.max_record_bytes
+    {
+        return Err(invalid("retained record exceeds budget"));
+    }
+    eidetic::clip_profile::bootstrap_clip_schemas(store).await?;
+    for payload in &package.payloads {
+        deposit(
+            store,
+            sealer,
+            &eidetic::models::OpaqueBlob(payload.bytes.clone()),
+            context,
+        )
+        .await?;
+    }
+    deposit(store, sealer, &retained, context).await
+}
+
+pub fn validate_package(package: &ClipPackageV1, limits: ClipLimits) -> Result<()> {
     if package.version != 1 || package.payloads.len() > limits.max_parts {
         return Err(invalid("unsupported clip package or payload count"));
     }
@@ -310,28 +372,7 @@ pub async fn import_clip_package(
     if actual != required {
         return Err(invalid("required clip payload missing"));
     }
-    let retained = RetainedClipV1 {
-        clip: package.clip.clone(),
-        private_backing: vec![],
-    };
-    if serde_json::to_vec(&retained)
-        .map_err(|e| invalid(e.to_string()))?
-        .len()
-        > limits.max_record_bytes
-    {
-        return Err(invalid("retained record exceeds budget"));
-    }
-    eidetic::clip_profile::bootstrap_clip_schemas(store).await?;
-    for payload in &package.payloads {
-        deposit(
-            store,
-            sealer,
-            &eidetic::models::OpaqueBlob(payload.bytes.clone()),
-            context,
-        )
-        .await?;
-    }
-    deposit(store, sealer, &retained, context).await
+    Ok(())
 }
 
 pub async fn retain_knot_export(

@@ -224,6 +224,101 @@ fn selected_export_roundtrips_exact_body_and_source_without_private_backing() {
 }
 
 #[test]
+fn disclosed_members_reopen_with_navigation_without_an_original_reader() {
+    use eidetic::clip_profile::PortableClipV1;
+    use gather::portable_clip::{Approval, InternalLink, PartInput};
+    use image::ImageEncoder;
+    pollster::block_on(async {
+        let mut source = eidetic::MemoryBackend::new();
+        let mut png = vec![];
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(
+                &vec![55; 2400 * 4],
+                2400,
+                1,
+                image::ExtendedColorType::Rgba8,
+            )
+            .unwrap();
+        let clip = PortableClipV1 {
+            version: 1,
+            clip_id: "local".into(),
+            capture_id: "local".into(),
+            title: "private".into(),
+            source: context().source,
+            source_evidence: serde_json::json!({"hidden":"private"}),
+            parts: vec![],
+            anchors: vec![],
+            tags: vec![],
+        };
+        let parts = vec![
+            PartInput {
+                name: "passage".into(),
+                role: "highlight".into(),
+                media_type: "text/plain".into(),
+                bytes: b"quotation".to_vec(),
+                dependencies: vec![],
+            },
+            PartInput {
+                name: "crop".into(),
+                role: "crop".into(),
+                media_type: "image/png".into(),
+                bytes: png,
+                dependencies: vec![],
+            },
+        ];
+        let id = gather::portable_clip::retain_clip(
+            &mut source,
+            None,
+            clip,
+            parts,
+            vec![],
+            &context(),
+            limits(),
+        )
+        .await
+        .unwrap();
+        let approval = Approval {
+            roots: vec!["passage".into(), "crop".into()],
+            title: "Reading".into(),
+            credit: Some("Author".into()),
+            links: vec![InternalLink {
+                from: "passage".into(),
+                to: "crop".into(),
+            }],
+        };
+        let package =
+            gather::portable_clip::export_reviewed_clip(&mut source, None, id, &approval, limits())
+                .await
+                .unwrap();
+        drop(source);
+        let mut receiver = eidetic::MemoryBackend::new();
+        let id = gather::portable_clip::import_clip_package(
+            &mut receiver,
+            None,
+            &package,
+            &context(),
+            limits(),
+        )
+        .await
+        .unwrap();
+        let document = read_store(&mut receiver, None, id, limits())
+            .await
+            .unwrap()
+            .document();
+        assert_eq!(document.navigation.resolve("p0"), Some(1));
+        assert_eq!(document.navigation.resolve("p1"), Some(2));
+        assert!(document.navigation.is_current(&document.blocks));
+        assert!(
+            matches!(&document.blocks[2],Block::Image{url,..} if url.starts_with("data:image/png;base64,"))
+        );
+        assert!(document.blocks.iter().any(|b|matches!(b,Block::Paragraph{spans} if matches!(spans.first(), Some(InlineSpan::InPage{target,..}) if target.block==Some(2)))));
+        assert!(document.blocks.iter().any(
+            |b| matches!(b,Block::MetadataRow{label,value} if label=="Credit"&&value=="Author")
+        ));
+    });
+}
+
+#[test]
 fn export_without_a_custody_adapter_refuses_a_sealed_clip() {
     struct SealedFixture;
     impl eidetic::PayloadSealer for SealedFixture {

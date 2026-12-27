@@ -7,6 +7,9 @@ use eidetic::{
 use gather::portable_clip::*;
 use serde_json::{Value, json};
 
+#[path = "portable_clip/disclosure.rs"]
+mod disclosure;
+
 fn limits() -> ClipLimits {
     ClipLimits {
         max_parts: 16,

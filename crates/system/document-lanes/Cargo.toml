@@ -14,11 +14,12 @@ path = "src/lib.rs"
 
 [features]
 default = []
-retained-clips = ["dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
+retained-clips = ["dep:base64", "dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
 netfetch = ["dep:netfetcher", "dep:tokio", "dep:bytes"]
 smolweb = ["dep:errand", "errand/transport", "dep:nematic", "nematic/html-fragment", "dep:tokio"]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
 uuid.workspace = true
 eidetic = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
