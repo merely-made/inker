@@ -12,13 +12,13 @@ use inker::{
     UserAgentRequestId, WebFeatureStatus, WebFrameTransportMode, WebMessage, WebRequestId,
     WebSurfaceCapabilities, WebSurfaceEvent,
 };
-use welding_0_15::{
+use welding_0_16::{
     BrowserFeatureStatus, CefSurfaceConfig, CefSurfaceEvent, CefSurfaceMode, CefSurfaceProducer,
-    ContactDevice, Cookie as WeldingCookie, CursorShape as WeldingCursorShape, DragEventKind,
-    DragFile, DragInput, DragOperations, DragPayload, EventModifiers, FocusDirection,
-    HostWgpuContext, ImportedTexture, KeyEvent, KeyEventKind, MouseAction,
-    MouseButton as WeldingMouseButton, MouseEvent as WeldingMouseEvent, NativeFrame,
-    NativeFramePixelFormat, PermissionKind, PopupRect, SameSite as WeldingSameSite, TouchInput,
+    Cookie as WeldingCookie, CursorShape as WeldingCursorShape, DragEventKind, DragFile, DragInput,
+    DragOperations, DragPayload, EventModifiers, FocusReason as WeldingFocusReason,
+    HostWgpuContext, ImportedTexture, KeyEventKind, KeyboardInput, MouseAction,
+    MouseButton as WeldingMouseButton, MouseInput, NativeFrame, NativeFramePixelFormat,
+    PermissionKind, PointerDevice, PointerInput, PopupRect, SameSite as WeldingSameSite,
     TouchPhase, WeldError,
 };
 
@@ -49,7 +49,7 @@ impl std::fmt::Debug for WeldingNativeFramePayload {
 
 impl OwnedSurfaceFrame for WeldingNativeFramePayload {
     fn payload_kind(&self) -> &'static str {
-        "welding-0.15.native-frame"
+        "welding-0.16.native-frame"
     }
 
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any> {
@@ -108,7 +108,7 @@ impl OwnedSurfaceFrame for WeldingPopupTexturePayload {
     }
 }
 
-pub const POPUP_TEXTURE_KIND: &str = "welding-0.15.popup-texture";
+pub const POPUP_TEXTURE_KIND: &str = "welding-0.16.popup-texture";
 
 pub fn into_welding_popup_texture(frame: SurfaceFrame) -> Result<ImportedTexture, SurfaceFrame> {
     let SurfaceFrame {
@@ -154,7 +154,7 @@ impl WeldingSurface {
     pub fn new(producer: Box<dyn CefSurfaceProducer>, config: &CefSurfaceConfig) -> Self {
         let native = producer.capabilities();
         let accepts_ime = native.accelerated_paint_available || native.cpu_paint_available;
-        let capabilities = map_capabilities(native, producer.surface_mode(), config);
+        let capabilities = map_capabilities(native, producer.mode(), config);
         let configured_background_color = match config.background_color {
             Some([red, green, blue]) => [red, green, blue, 255],
             None => [0, 0, 0, 0],
@@ -208,13 +208,11 @@ impl WeldSurface for WeldingSurface {
     }
 
     fn load_url(&mut self, url: &str) -> Result<(), SurfaceError> {
-        self.producer.navigate_to_url(url).map_err(map_error)
+        self.producer.load_url(url).map_err(map_error)
     }
 
     fn load_html(&mut self, html: &str) -> Result<(), SurfaceError> {
-        self.producer
-            .navigate_to_string(html, "text/html")
-            .map_err(map_error)
+        self.producer.load_html(html).map_err(map_error)
     }
 
     fn reload(&mut self) -> Result<(), SurfaceError> {
@@ -293,7 +291,7 @@ impl WeldSurface for WeldingSurface {
                 .map_err(map_error);
         }
         self.producer
-            .send_touch_input(map_pointer(event)?)
+            .send_pointer_input(map_pointer(event)?)
             .map_err(map_error)
     }
 
@@ -336,12 +334,12 @@ impl WeldSurface for WeldingSurface {
     }
 
     fn focus(&mut self, reason: FocusReason) -> Result<(), SurfaceError> {
-        let direction = match reason {
-            FocusReason::Tab => FocusDirection::Forward,
-            FocusReason::ShiftTab => FocusDirection::Backward,
-            FocusReason::Mouse | FocusReason::Programmatic => FocusDirection::Forward,
+        let reason = match reason {
+            FocusReason::Tab => WeldingFocusReason::Next,
+            FocusReason::ShiftTab => WeldingFocusReason::Previous,
+            FocusReason::Mouse | FocusReason::Programmatic => WeldingFocusReason::Programmatic,
         };
-        self.producer.move_focus(direction).map_err(map_error)
+        self.producer.move_focus(reason).map_err(map_error)
     }
 
     fn accepts_ime(&self) -> bool {
@@ -421,7 +419,7 @@ impl WeldSurface for WeldingSurface {
 
     fn poll_web_event(&mut self) -> Option<WebSurfaceEvent> {
         self.producer
-            .poll_web_event()
+            .poll_web_surface_event()
             .map(|event| map_event(event, self.active_find_query.as_ref()))
     }
 
@@ -438,7 +436,7 @@ impl WeldSurface for WeldingSurface {
 
     fn request_cookies_for_url(&mut self, id: WebRequestId, url: &str) -> Result<(), SurfaceError> {
         self.producer
-            .request_cookies(welding_0_15::WebRequestId::new(id.get()), Some(url))
+            .request_cookies(welding_0_16::WebRequestId::new(id.get()), Some(url))
             .map_err(map_error)
     }
 
@@ -486,7 +484,7 @@ impl WeldSurface for WeldingSurface {
         script: &str,
     ) -> Result<(), SurfaceError> {
         self.producer
-            .request_script_result(welding_0_15::WebRequestId::new(id.get()), script)
+            .request_script_result(welding_0_16::WebRequestId::new(id.get()), script)
             .map_err(map_error)
     }
 

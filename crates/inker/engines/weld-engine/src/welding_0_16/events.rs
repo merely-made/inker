@@ -8,7 +8,9 @@ pub fn map_event(
         CefSurfaceEvent::ProducerFailed { message } => {
             WebSurfaceEvent::ProcessCrashed { reason: message }
         },
-        CefSurfaceEvent::WebMessage { message: payload, .. } => WebSurfaceEvent::WebMessage(WebMessage {
+        CefSurfaceEvent::WebMessage {
+            message: payload, ..
+        } => WebSurfaceEvent::WebMessage(WebMessage {
             tag: "welding".into(),
             payload,
         }),
@@ -31,11 +33,11 @@ pub fn map_event(
 }
 
 pub(super) fn map_navigation_event(
-    event: welding_0_15::NavigationEvent,
+    event: welding_0_16::NavigationEvent,
     active_find_query: Option<&DocumentFindQuery>,
 ) -> WebSurfaceEvent {
     use inker::SurfaceDownloadEvent as Download;
-    use welding_0_15::NavigationEvent as Event;
+    use welding_0_16::NavigationEvent as Event;
     match event {
         Event::LoadStart { url } => WebSurfaceEvent::Navigation(NavigationEvent::Started { url }),
         Event::LoadEnd { url, .. } => {
@@ -99,7 +101,7 @@ pub(super) fn map_navigation_event(
         }),
         Event::AuthChallenged {
             id,
-            origin_url,
+            url,
             host,
             port,
             realm,
@@ -108,7 +110,7 @@ pub(super) fn map_navigation_event(
         } => WebSurfaceEvent::AuthenticationRequested(HttpAuthenticationChallenge {
             id: UserAgentRequestId::new(id.into()),
             protection_space: HttpProtectionSpace {
-                origin_url,
+                origin_url: url,
                 host,
                 port,
                 realm: (!realm.is_empty()).then_some(realm),
@@ -232,8 +234,8 @@ pub(super) fn map_permissions(permissions: Vec<PermissionKind>) -> Vec<Permissio
     let mut desktop_video = false;
     for permission in permissions {
         let descriptor = match permission {
-            PermissionKind::CameraStream => PermissionDescriptor::Camera,
-            PermissionKind::MicStream => PermissionDescriptor::Microphone,
+            PermissionKind::Camera => PermissionDescriptor::Camera,
+            PermissionKind::Microphone => PermissionDescriptor::Microphone,
             PermissionKind::Geolocation => PermissionDescriptor::Geolocation,
             PermissionKind::Notifications => PermissionDescriptor::Notifications,
             PermissionKind::Clipboard => PermissionDescriptor::ClipboardRead,
@@ -269,7 +271,7 @@ pub(super) fn map_permissions(permissions: Vec<PermissionKind>) -> Vec<Permissio
 }
 
 pub fn map_capabilities(
-    caps: welding_0_15::CefSurfaceCapabilities,
+    caps: welding_0_16::CefSurfaceCapabilities,
     surface_mode: CefSurfaceMode,
     config: &CefSurfaceConfig,
 ) -> WebSurfaceCapabilities {

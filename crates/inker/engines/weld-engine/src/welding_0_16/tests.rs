@@ -1,15 +1,15 @@
 use super::*;
 use inker::{SurfaceImeEvent, SurfaceProducer};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
-use welding_0_15::{ImeComposition, PopupSurface};
+use welding_0_16::{ImeComposition, PopupSurface};
 
 mod hosted;
 
 #[derive(Default)]
 struct InputLog {
-    keys: Vec<KeyEvent>,
-    mice: Vec<WeldingMouseEvent>,
-    touches: Vec<TouchInput>,
+    keys: Vec<KeyboardInput>,
+    mice: Vec<MouseInput>,
+    touches: Vec<PointerInput>,
     fail_key_call: Option<usize>,
     events: VecDeque<CefSurfaceEvent>,
     preedit: Vec<(String, (u32, u32))>,
@@ -22,7 +22,7 @@ struct InputLog {
     popup: Option<PopupRect>,
     paint: bool,
     native: Option<Result<NativeFrame, WeldError>>,
-    transfer: welding_0_15::FrameTransfer,
+    transfer: welding_0_16::FrameTransfer,
 }
 
 struct RecordingProducer(Rc<RefCell<InputLog>>);
@@ -40,11 +40,11 @@ impl CefSurfaceProducer for RecordingProducer {
     fn try_acquire_native_frame(&mut self) -> Result<Option<NativeFrame>, WeldError> {
         self.0.borrow_mut().native.take().transpose()
     }
-    fn frame_transfer(&self) -> welding_0_15::FrameTransfer {
+    fn frame_transfer(&self) -> welding_0_16::FrameTransfer {
         self.0.borrow().transfer
     }
-    fn capabilities(&self) -> welding_0_15::CefSurfaceCapabilities {
-        let mut caps = welding_0_15::CefSurfaceCapabilities::probe();
+    fn capabilities(&self) -> welding_0_16::CefSurfaceCapabilities {
+        let mut caps = welding_0_16::CefSurfaceCapabilities::probe();
         caps.accelerated_paint_available = true;
         caps.popups = BrowserFeatureStatus::Partial("no new browsers");
         caps
@@ -116,7 +116,7 @@ impl CefSurfaceProducer for RecordingProducer {
             rect,
         }))
     }
-    fn open_devtools(&self) -> Result<(), WeldError> {
+    fn open_devtools_window(&self) -> Result<(), WeldError> {
         Err(WeldError::PlatformUnsupported(
             "not part of the input fixture",
         ))
@@ -124,7 +124,7 @@ impl CefSurfaceProducer for RecordingProducer {
     fn browser_id(&self) -> i32 {
         1
     }
-    fn surface_mode(&self) -> CefSurfaceMode {
+    fn mode(&self) -> CefSurfaceMode {
         CefSurfaceMode::AcceleratedPaint
     }
     fn acquire_native_frame(&mut self) -> Option<NativeFrame> {
@@ -132,28 +132,28 @@ impl CefSurfaceProducer for RecordingProducer {
     }
     fn acquire_frame(
         &mut self,
-        _: &welding_0_15::HostWgpuContext,
-    ) -> Result<Option<welding_0_15::ImportedTexture>, WeldError> {
+        _: &welding_0_16::HostWgpuContext,
+    ) -> Result<Option<welding_0_16::ImportedTexture>, WeldError> {
         Ok(None)
     }
     unused_operation! {
         resize(size: dpi::PhysicalSize<u32>);
-        navigate_to_url(url: &str);
-        navigate_to_string(content: &str, mime_type: &str);
+        load_url(url: &str);
+        load_html(html: &str);
         reload(); stop(); go_back(); go_forward(); close();
-        move_focus(direction: FocusDirection);
+        move_focus(reason: WeldingFocusReason);
         post_web_message(message: &str);
         execute_script(script: &str, source_url: &str);
     }
-    fn send_mouse_input(&mut self, event: WeldingMouseEvent) -> Result<(), WeldError> {
+    fn send_mouse_input(&mut self, event: MouseInput) -> Result<(), WeldError> {
         self.0.borrow_mut().mice.push(event);
         Ok(())
     }
-    fn send_touch_input(&mut self, event: TouchInput) -> Result<(), WeldError> {
+    fn send_pointer_input(&mut self, event: PointerInput) -> Result<(), WeldError> {
         self.0.borrow_mut().touches.push(event);
         Ok(())
     }
-    fn send_keyboard_input(&mut self, event: KeyEvent) -> Result<(), WeldError> {
+    fn send_keyboard_input(&mut self, event: KeyboardInput) -> Result<(), WeldError> {
         let mut log = self.0.borrow_mut();
         log.keys.push(event);
         if log.fail_key_call == Some(log.keys.len()) {
@@ -161,7 +161,7 @@ impl CefSurfaceProducer for RecordingProducer {
         }
         Ok(())
     }
-    fn poll_web_event(&mut self) -> Option<CefSurfaceEvent> {
+    fn poll_web_surface_event(&mut self) -> Option<CefSurfaceEvent> {
         self.0.borrow_mut().events.pop_front()
     }
 }
@@ -250,7 +250,7 @@ fn pressed_text_is_ordered_after_raw_key_with_character_codes() {
     for key in &log.keys {
         assert_eq!(key.native_key_code, 30);
         assert!(
-            key.modifiers.shift && key.modifiers.ctrl && key.modifiers.alt && key.modifiers.meta
+            key.modifiers.shift && key.modifiers.control && key.modifiers.alt && key.modifiers.meta
         );
     }
 }
@@ -302,23 +302,21 @@ fn rich_mouse_dispatch_keeps_changed_and_held_buttons_through_release() {
         assert_eq!((mouse.x, mouse.y), (13, 20));
         assert!(
             mouse.modifiers.shift
-                && mouse.modifiers.ctrl
+                && mouse.modifiers.control
                 && mouse.modifiers.alt
                 && mouse.modifiers.meta
         );
     }
     for mouse in &log.mice[..2] {
         assert!(
-            mouse.modifiers.left_mouse_button
-                && mouse.modifiers.middle_mouse_button
-                && mouse.modifiers.right_mouse_button
+            mouse.modifiers.left_button
+                && mouse.modifiers.middle_button
+                && mouse.modifiers.right_button
         );
     }
-    assert!(log.mice[2].modifiers.left_mouse_button);
-    assert!(
-        !log.mice[2].modifiers.right_mouse_button && !log.mice[2].modifiers.middle_mouse_button
-    );
-    assert!(!log.mice[3].modifiers.left_mouse_button && !log.mice[3].modifiers.right_mouse_button);
+    assert!(log.mice[2].modifiers.left_button);
+    assert!(!log.mice[2].modifiers.right_button && !log.mice[2].modifiers.middle_button);
+    assert!(!log.mice[3].modifiers.left_button && !log.mice[3].modifiers.right_button);
 }
 
 #[test]
@@ -347,9 +345,9 @@ fn contact_dispatch_and_typed_mouse_refusals_are_preserved() {
     assert_eq!(log.borrow().touches.len(), 2);
     assert!(matches!(
         log.borrow().touches[0].device,
-        ContactDevice::Touch
+        PointerDevice::Touch
     ));
-    assert!(matches!(log.borrow().touches[1].device, ContactDevice::Pen));
+    assert!(matches!(log.borrow().touches[1].device, PointerDevice::Pen));
 }
 
 #[test]
@@ -357,11 +355,11 @@ fn input_keeps_the_same_ordered_completion_queue() {
     let (mut surface, log) = recording_surface();
     log.borrow_mut().events.extend([
         CefSurfaceEvent::ScriptCompleted {
-            id: welding_0_15::WebRequestId::new(9),
+            id: welding_0_16::WebRequestId::new(9),
             result: Ok("42".into()),
         },
         CefSurfaceEvent::CookiesCompleted {
-            id: welding_0_15::WebRequestId::new(3),
+            id: welding_0_16::WebRequestId::new(3),
             result: Ok(vec![]),
         },
     ]);
@@ -381,7 +379,7 @@ fn completion_mapping_preserves_full_width_request_ids() {
     let id = u64::from(u32::MAX) + 1;
     let event = map_event(
         CefSurfaceEvent::ScriptCompleted {
-            id: welding_0_15::WebRequestId::new(id),
+            id: welding_0_16::WebRequestId::new(id),
             result: Ok("42".into()),
         },
         None,
@@ -402,7 +400,7 @@ fn find_results_retain_the_query_and_convert_the_one_based_ordinal() {
         match_case: true,
     };
     let event = map_event(
-        CefSurfaceEvent::Navigation(welding_0_15::NavigationEvent::FindResult {
+        CefSurfaceEvent::Navigation(welding_0_16::NavigationEvent::FindResult {
             count: 3,
             active_match: 2,
             final_update: true,

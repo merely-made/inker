@@ -171,7 +171,7 @@ fn download_progress_and_terminal_results_retain_the_full_native_id() {
     assert_eq!(
         map_web_event(ScryingNavEvent::DownloadProgress {
             id,
-            bytes_written: 1024,
+            bytes_received: 1024,
             total_bytes_expected: None
         }),
         Some(WebSurfaceEvent::Download(Download::Progress {

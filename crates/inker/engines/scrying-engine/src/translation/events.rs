@@ -3,7 +3,7 @@ use super::*;
 pub fn map_navigation_event(ev: ScryingNavEvent) -> Option<InkerNavEvent> {
     match ev {
         ScryingNavEvent::Starting { url } => Some(InkerNavEvent::Started { url }),
-        ScryingNavEvent::SourceChanged { url } => Some(InkerNavEvent::Committed { url }),
+        ScryingNavEvent::AddressChanged { url } => Some(InkerNavEvent::Committed { url }),
         ScryingNavEvent::Completed { url, success } => {
             if success {
                 Some(InkerNavEvent::Finished { url, title: None })
@@ -28,7 +28,7 @@ pub fn map_web_event(ev: ScryingNavEvent) -> Option<WebSurfaceEvent> {
         ScryingNavEvent::Starting { url } => {
             Some(WebSurfaceEvent::Navigation(InkerNavEvent::Started { url }))
         },
-        ScryingNavEvent::SourceChanged { url } => {
+        ScryingNavEvent::AddressChanged { url } => {
             Some(WebSurfaceEvent::AddressChanged { url: url.clone() }).or(Some(
                 WebSurfaceEvent::Navigation(InkerNavEvent::Committed { url }),
             ))
@@ -70,11 +70,11 @@ pub fn map_web_event(ev: ScryingNavEvent) -> Option<WebSurfaceEvent> {
         })),
         ScryingNavEvent::DownloadProgress {
             id,
-            bytes_written,
+            bytes_received,
             total_bytes_expected,
         } => Some(WebSurfaceEvent::Download(Download::Progress {
             id: id.0,
-            bytes_received: bytes_written,
+            bytes_received,
             total_bytes_expected,
         })),
         ScryingNavEvent::DownloadFinished {

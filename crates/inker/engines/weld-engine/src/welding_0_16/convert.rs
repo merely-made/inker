@@ -3,9 +3,9 @@ use super::*;
 pub(super) fn prepare_frame(
     native: NativeFrame,
     host: Option<&HostWgpuContext>,
-    transfer: welding_0_15::FrameTransfer,
+    transfer: welding_0_16::FrameTransfer,
 ) -> Result<(NativeFrame, WebFrameTransportMode), SurfaceError> {
-    use welding_0_15::{FrameTransfer, WgpuTextureImporter};
+    use welding_0_16::{FrameTransfer, WgpuTextureImporter};
     let NativeFrame::CpuBitmap(bitmap) = &native else {
         if transfer == FrameTransfer::CpuOnly {
             return Err(SurfaceError::FrameAcquisitionFailed(
@@ -70,9 +70,9 @@ pub(super) fn map_native_frame(frame: NativeFrame) -> WeldFrame {
 }
 
 pub(super) fn map_texture_format(
-    format: welding_0_15::wgpu::TextureFormat,
+    format: welding_0_16::wgpu::TextureFormat,
 ) -> SurfaceTextureFormat {
-    use welding_0_15::wgpu::TextureFormat;
+    use welding_0_16::wgpu::TextureFormat;
     match format {
         TextureFormat::Rgba8Unorm => SurfaceTextureFormat::Rgba8Unorm,
         TextureFormat::Rgba8UnormSrgb => SurfaceTextureFormat::Rgba8UnormSrgb,
@@ -112,10 +112,10 @@ pub fn map_cookie(cookie: &InkerCookie) -> WeldingCookie {
         value: cookie.value.clone(),
         domain: cookie.domain.clone(),
         path: cookie.path.clone(),
-        secure: cookie.secure,
-        http_only: cookie.http_only,
+        is_secure: cookie.secure,
+        is_http_only: cookie.http_only,
         same_site: cookie.same_site.map(map_same_site),
-        expires: cookie.expires,
+        expires_at: cookie.expires,
         partitioned: cookie.partitioned,
     }
 }
@@ -126,10 +126,10 @@ pub fn map_cookie_from_welding(cookie: WeldingCookie) -> InkerCookie {
         value: cookie.value,
         domain: cookie.domain,
         path: cookie.path,
-        secure: cookie.secure,
-        http_only: cookie.http_only,
+        secure: cookie.is_secure,
+        http_only: cookie.is_http_only,
         same_site: cookie.same_site.map(map_same_site_from_welding),
-        expires: cookie.expires,
+        expires: cookie.expires_at,
         partitioned: cookie.partitioned,
     }
 }
@@ -166,7 +166,7 @@ pub(super) fn cookie_url(cookie: &InkerCookie) -> Result<String, SurfaceError> {
     Ok(format!("{scheme}://{host}{path}"))
 }
 
-pub fn map_mouse(event: InkerMouseEvent) -> Result<WeldingMouseEvent, SurfaceError> {
+pub fn map_mouse(event: InkerMouseEvent) -> Result<MouseInput, SurfaceError> {
     let button = match event.button.unwrap_or(InkerMouseButton::Left) {
         InkerMouseButton::Left => WeldingMouseButton::Left,
         InkerMouseButton::Middle => WeldingMouseButton::Middle,
@@ -190,7 +190,7 @@ pub fn map_mouse(event: InkerMouseEvent) -> Result<WeldingMouseEvent, SurfaceErr
             delta_y: (delta_y * 120.0) as i32,
         },
     };
-    Ok(WeldingMouseEvent {
+    Ok(MouseInput {
         x: event.position.x as i32,
         y: event.position.y as i32,
         button,
@@ -199,7 +199,7 @@ pub fn map_mouse(event: InkerMouseEvent) -> Result<WeldingMouseEvent, SurfaceErr
     })
 }
 
-pub fn map_mouse_pointer(event: PointerEvent) -> Result<WeldingMouseEvent, SurfaceError> {
+pub fn map_mouse_pointer(event: PointerEvent) -> Result<MouseInput, SurfaceError> {
     if event.pointer_type != PointerType::Mouse {
         return Err(SurfaceError::Unsupported(
             "Welding mouse input requires a mouse pointer".into(),
@@ -216,10 +216,10 @@ pub fn map_mouse_pointer(event: PointerEvent) -> Result<WeldingMouseEvent, Surfa
         },
     };
     let mut modifiers = map_modifiers(event.modifiers);
-    modifiers.left_mouse_button = event.buttons.contains(PointerButtons::PRIMARY);
-    modifiers.middle_mouse_button = event.buttons.contains(PointerButtons::AUXILIARY);
-    modifiers.right_mouse_button = event.buttons.contains(PointerButtons::SECONDARY);
-    Ok(WeldingMouseEvent {
+    modifiers.left_button = event.buttons.contains(PointerButtons::PRIMARY);
+    modifiers.middle_button = event.buttons.contains(PointerButtons::AUXILIARY);
+    modifiers.right_button = event.buttons.contains(PointerButtons::SECONDARY);
+    Ok(MouseInput {
         x: event.position.x.round() as i32,
         y: event.position.y.round() as i32,
         button,
@@ -232,10 +232,10 @@ pub fn map_mouse_pointer(event: PointerEvent) -> Result<WeldingMouseEvent, Surfa
     })
 }
 
-pub fn map_pointer(event: PointerEvent) -> Result<TouchInput, SurfaceError> {
+pub fn map_pointer(event: PointerEvent) -> Result<PointerInput, SurfaceError> {
     let device = match event.pointer_type {
-        PointerType::Touch => ContactDevice::Touch,
-        PointerType::Pen => ContactDevice::Pen,
+        PointerType::Touch => PointerDevice::Touch,
+        PointerType::Pen => PointerDevice::Pen,
         PointerType::Mouse => {
             return Err(SurfaceError::Unsupported(
                 "mouse pointers must use Inker's mouse input path for Welding".into(),
@@ -247,7 +247,7 @@ pub fn map_pointer(event: PointerEvent) -> Result<TouchInput, SurfaceError> {
             ));
         },
     };
-    Ok(TouchInput {
+    Ok(PointerInput {
         id: event.pointer_id,
         device,
         x: event.position.x,
@@ -269,8 +269,8 @@ pub fn map_pointer(event: PointerEvent) -> Result<TouchInput, SurfaceError> {
     })
 }
 
-pub fn map_keyboard(event: KeyboardEvent) -> KeyEvent {
-    KeyEvent {
+pub fn map_keyboard(event: KeyboardEvent) -> KeyboardInput {
+    KeyboardInput {
         kind: if event.pressed {
             KeyEventKind::RawKeyDown
         } else {
@@ -283,8 +283,8 @@ pub fn map_keyboard(event: KeyboardEvent) -> KeyEvent {
     }
 }
 
-pub(super) fn map_character(event: &KeyboardEvent, character: char) -> KeyEvent {
-    KeyEvent {
+pub(super) fn map_character(event: &KeyboardEvent, character: char) -> KeyboardInput {
+    KeyboardInput {
         kind: KeyEventKind::Char,
         windows_key_code: character as i32,
         native_key_code: event.scan_code as i32,
@@ -296,7 +296,7 @@ pub(super) fn map_character(event: &KeyboardEvent, character: char) -> KeyEvent 
 pub(super) fn map_modifiers(modifiers: KeyboardModifiers) -> EventModifiers {
     EventModifiers {
         shift: modifiers.shift,
-        ctrl: modifiers.ctrl,
+        control: modifiers.ctrl,
         alt: modifiers.alt,
         meta: modifiers.meta,
         ..Default::default()

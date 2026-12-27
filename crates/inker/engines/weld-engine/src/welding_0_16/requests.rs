@@ -1,9 +1,9 @@
 use inker::{PageRequest, RequestDecision, RequestFilter, RequestKind};
-use welding_0_15::RequestKind as NativeKind;
+use welding_0_16::RequestKind as NativeKind;
 
-pub fn map_request_filter(filter: &RequestFilter) -> welding_0_15::RequestFilter {
+pub fn map_request_filter(filter: &RequestFilter) -> welding_0_16::RequestFilter {
     let filter = filter.clone();
-    welding_0_15::RequestFilter::new(move |request| {
+    welding_0_16::RequestFilter::new(move |request| {
         let request = PageRequest {
             url: request.url.clone(),
             method: request.method.clone(),
@@ -12,9 +12,9 @@ pub fn map_request_filter(filter: &RequestFilter) -> welding_0_15::RequestFilter
             asker: request.asker.clone(),
         };
         match filter.judge(&request) {
-            RequestDecision::Allow => welding_0_15::RequestDecision::Allow,
-            RequestDecision::Block => welding_0_15::RequestDecision::Block,
-            RequestDecision::Redirect(address) => welding_0_15::RequestDecision::Redirect(address),
+            RequestDecision::Allow => welding_0_16::RequestDecision::Allow,
+            RequestDecision::Block => welding_0_16::RequestDecision::Block,
+            RequestDecision::Redirect(address) => welding_0_16::RequestDecision::Redirect(address),
         }
     })
 }

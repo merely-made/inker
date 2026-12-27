@@ -4,9 +4,9 @@ use crate::WeldProducer;
 #[test]
 fn weld_preserves_both_reported_authentication_roles() {
     for is_proxy in [true, false] {
-        let event = welding_0_15::NavigationEvent::AuthChallenged {
+        let event = welding_0_16::NavigationEvent::AuthChallenged {
             id: 2,
-            origin_url: "https://a.test/app".into(),
+            url: "https://a.test/app".into(),
             host: "a.test".into(),
             port: 443,
             realm: "members".into(),
@@ -26,7 +26,7 @@ fn weld_preserves_both_reported_authentication_roles() {
 #[test]
 fn terminal_producer_failure_and_download_lifecycle_are_not_diagnostic_strings() {
     use inker::SurfaceDownloadEvent as Download;
-    use welding_0_15::NavigationEvent as Event;
+    use welding_0_16::NavigationEvent as Event;
     let id = u32::MAX;
     let wire_id = u64::from(id);
     let path = std::path::PathBuf::from("保存.txt");
@@ -94,7 +94,7 @@ fn terminal_producer_failure_and_download_lifecycle_are_not_diagnostic_strings()
 }
 
 fn bitmap(size: (u32, u32), bytes: usize) -> NativeFrame {
-    NativeFrame::CpuBitmap(welding_0_15::native_frame::CpuBitmap {
+    NativeFrame::CpuBitmap(welding_0_16::native_frame::CpuBitmap {
         data: vec![123; bytes],
         size: dpi::PhysicalSize::new(size.0, size.1),
         format: wgpu::TextureFormat::Bgra8UnormSrgb,
@@ -143,7 +143,7 @@ fn malformed_bitmaps_transfer_mismatches_and_native_errors_are_not_missing_paint
         Ok(bitmap((2, 2), 3)),
         Ok(bitmap((u32::MAX, 1), 0)),
         Ok(bitmap((0, 1), 0)),
-        Err(welding_0_15::ImportError::FrameCopy("copy failed".into()).into()),
+        Err(welding_0_16::ImportError::FrameCopy("copy failed".into()).into()),
     ] {
         log.borrow_mut().native = Some(frame);
         assert!(matches!(
@@ -151,7 +151,7 @@ fn malformed_bitmaps_transfer_mismatches_and_native_errors_are_not_missing_paint
             Err(SurfaceError::FrameAcquisitionFailed(_))
         ));
     }
-    log.borrow_mut().transfer = welding_0_15::FrameTransfer::GpuOnly;
+    log.borrow_mut().transfer = welding_0_16::FrameTransfer::GpuOnly;
     log.borrow_mut().native = Some(Ok(bitmap((1, 1), 4)));
     assert!(matches!(
         page.acquire_frame(),

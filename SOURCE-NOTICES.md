@@ -214,7 +214,7 @@ SPDX-License-Identifier: MPL-2.0
 - `crates/inker/engines/scrying-engine/src/webview2/prompts/metadata.rs`
 - `crates/inker/engines/scrying-engine/src/webview2/prompts/tests.rs`
 - `crates/inker/engines/scrying-engine/src/webview2/tests.rs`
-- `crates/inker/engines/weld-engine/src/welding_0_15/tests/hosted.rs`
+- `crates/inker/engines/weld-engine/src/welding_0_16/tests/hosted.rs`
 
 ## Notice 4
 
@@ -245,4 +245,4 @@ This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0.
 ```
 
-- `crates/inker/engines/weld-engine/src/welding_0_15.rs`
+- `crates/inker/engines/weld-engine/src/welding_0_16.rs`
