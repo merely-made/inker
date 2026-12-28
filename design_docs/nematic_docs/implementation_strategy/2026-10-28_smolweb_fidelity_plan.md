@@ -1,5 +1,8 @@
 # Smolweb fidelity: trust, Micron conformance, Turnstone stages and fetch actor adoption
 
+**Status 2026-12-28.** T2 now includes the planned Gemini Pelt reader checks.
+The full Turnstone format cases remain separate.
+
 **Status:** 2026-10-28: cut from `2026-07-01_smolweb_fidelity_plan.md`, archived in `archive_docs/2026-10-28/`. Built: the one render path (WS4, R0 to R6, done 2026-10-06, which superseded WS3's bespoke rendering); WS1's feed fields, guid and enclosures, the Spartan prompt, gopher's raw item type, the `8`/`T` fix and CSO; Turnstone's S4; Micron's reading slice with both consumer integrations; Micron lane 3 (forms, headed acceptance 2026-09-13); and the fetch actor's admission and joined shutdown, qualified in Mere (2026-10-27). Open: WS2 trust (not started), the WS1 residue, Micron lanes 1 and 4, Turnstone S1 to S3, and Turnstone's adoption of the fetch actor.
 
 **Status 2026-12-23:** D1 ruled: Errand owns the transport descriptor and takes the pin store per call, Graphshell's `mere-fetch` owns the file store, and the overwrite of a host's pin store by `mere-lanes` is repaired first, in its own lane. Open questions 2 and 3 are answered.
@@ -46,6 +49,31 @@ document-lanes chooses its lowering by content type before scheme for `text/plai
 - Needs: Turnstone's S1 tests.
 - Rulings: -
 - From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:108-122`
+
+#### Gemini Pelt reader selection
+
+For [Q6](../../inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md#q6-gemini-pelt)
+separate reader features in [Nematic](../../../crates/nematic/nematic/Cargo.toml)
+and [document lanes](../../../crates/system/document-lanes/Cargo.toml).
+Keep the broad defaults available. A held Gemtext body needs neither a
+network client nor the Markdown, feed or HTML fragment readers. Check
+the normal feature graph through document-canvas as well as the reader.
+Adding Markdown should change only the reader selection and its dependencies.
+
+Pass the selected engine into [lowering](../../../crates/system/document-lanes/src/smolweb.rs)
+from the [session](../../../crates/system/document-lanes/src/session.rs).
+Test with a fetcher that fails on any request. Use a body whose Markdown
+link syntax is literal in Gemtext. Assert the link target in the resulting
+document so a correct label over the wrong parser fails the check.
+
+**Done when** the restricted build refuses the explicit Markdown type
+before parsing, the extended build produces the Markdown link, and an
+injected reader error preserves the attempted reader and cause. If a
+different profile permits a fallback, identify the actual representation
+and scope field coverage to it. Keep source warnings in
+`EngineDocument.diagnostics`. Repeat the existing
+[heading tests](../../../crates/system/document-lanes/tests/headings.rs)
+on the narrow Gemtext path, including partial source and replacement.
 
 ### T3. Find, zoom and selection in smolweb sessions (Turnstone S2)
 Smolweb sessions gain find, per-node page zoom, and text selection with copy.
@@ -107,6 +135,11 @@ The archived native smolweb rendering plan's last tail: Mere's own host integrat
 8. smolweb's local main held the published gopher-protocol 0.2.0 commit unpushed as of 2026-10-06. Is it pushed? From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:981`
 
 ## Findings
+
+- 2026-12-28. `SmolwebSessionEngine::spawn` accepts a held response, but
+  `lower` independently chooses by type and scheme, then discards a
+  failed render's error and tries Gemtext. The `smolweb` feature also
+  enables `errand/transport` and `nematic/html-fragment` together.
 
 - 2026-10-06: `SmolwebDocument` holds `document: Arc<EngineDocument>`, Nematic's lowering (`crates/system/document-lanes/src/smolweb.rs`), so both lanes carry `EngineDocument.trust`. Every Nematic engine sets `DocumentTrustState::Unknown` (`gemtext.rs`, `gopher.rs`, `feed.rs`, `micron.rs`, `nex.rs`, `spartan.rs`). From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:528-537`
 - 2026-10-06: the in-memory TOFU install is in `crates/system/document-lanes/src/remote.rs`; Turnstone's file-backed store implements `fetch::SmolwebTofuStore` and is installed through `fetch::install_smolweb_tofu`. No durable store exists in the Mere workspace. From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:739-745`

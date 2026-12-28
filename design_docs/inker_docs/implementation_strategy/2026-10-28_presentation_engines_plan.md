@@ -1,5 +1,8 @@
 # Presentation engines: routing, the flip, shared receiving and the block resolver
 
+**Status 2026-12-28.** [Q6, Gemini Pelt](#q6-gemini-pelt), is next.
+It combines R2 routing evidence with the Q4 action and Q5 read. Planned.
+
 **Status 2026-12-26.** [Q4](#q4-retained-link-activation) compares both
 retained adapters. [Q5](#q5-gemtext-heading-inspection) compares the direct
 reader with its public Cue binding.
@@ -69,7 +72,8 @@ engine and any skipped candidate with the route decision in
 disabled from absent only when the host supplies registration and activation
 separately. The existing boolean filter establishes only unavailability.
 Test the same matching reader disabled, absent and enabled, preserving
-fallback order.
+fallback order. [Q6](#q6-gemini-pelt) exercises this with a restricted
+inventory after acquisition.
 
 Surface `engine.route_degraded` in the picker, add an "open externally" affordance, and put a `file://` content sniffer (extension and magic bytes) in front of `EngineRouteRequest.content_type`. The default policy already routes `text/html` and `application/xhtml+xml` to `genet.web` whatever the scheme, so the HTML half arrived with the Phase 0 reconcile.
 - Done when: opening a local `.md` routes to nematic.markdown, a local `.html` to genet, and an unhandled scheme shows the explicit "no engine / open externally" state.
@@ -246,6 +250,43 @@ accepted request and discard a late old result after replacement. The host
 can distinguish an examined empty list from an unexamined field using
 only the reply, even with diagnostic logging disabled.
 
+### Q6. Gemini Pelt
+
+The executable and fixture live in
+`turnstone/design_docs/2026-08-03_turnstone_engine_adoption_plan.md`
+under Q6. Inker answers “which reader can display this response?” after
+the host has admitted the transport. The answer must work for a host
+with only one reader, including when that reader is disabled.
+
+1. Start in [routing tests](../../../crates/inker/inker/src/routing/tests.rs).
+   Hold one response fixed and change the available readers. Preserve
+   the matching [declaration](../../../crates/inker/inker/src/presentation/builtin.rs)
+   separately from the live registry so an absent known reader can be
+   distinguished from a type with no matching declaration.
+2. Extend [routing](../../../crates/inker/inker/src/routing.rs) with a typed
+   result that names the selected reader and matching rule, or explains
+   why none can open the response. Carry skipped candidates and reasons
+   in priority order through the choice, including an unavailable pin.
+   Record a fallback only when offered. Stop at the winner. A match by
+   both media type and scheme must not count as two attempts.
+3. Preserve normal route precedence. In the restricted profile an explicit
+   `text/markdown` requires a capable reader. Skip a disabled or absent
+   Markdown engine without allowing the Gemini scheme to reinterpret
+   those bytes as Gemtext. Allow the protocol default for an omitted
+   type. A host may offer `host.external-protocol` separately. A route
+   decision never launches it.
+4. Check the actual [Nematic reader](../../nematic_docs/implementation_strategy/2026-10-28_smolweb_fidelity_plan.md#t2-content-type-before-scheme-turnstone-s1)
+   against the decision. Compare direct and `SessionSurface` answers
+   for the admitted Gemtext page. Keep the initiating session usable
+   when a destination cannot open.
+
+**Done when** tests distinguish enabled, registered but disabled, absent
+from the registry, an unknown type, and a boolean-only availability check
+that proves just `Unavailable`. Only report a build omission with build
+evidence. Verify a skipped engine's spawn count is zero. On enabling
+Markdown, route the held response once to `nematic.markdown` with its
+original media type. Retain Q4 and Q5 as regression checks.
+
 ### B0. The unified block-resolver registry (polyglot P0)
 Plan-only: no `BlockHandler` and no `resolve_blocks` exist, and the transclusion and evaluation passes still keep separate `BlockProvenanceMap`s. This is the spine: one `resolve_blocks(doc, registry, policy)` walk in which a tag maps to a handler of kind Render, Fetch, Eval, Query, Diagram or Wasm, with one `BlockPolicy`, uniform provenance, and one place to cap recursion depth and total work across kinds. The existing passes become handlers.
 - Done when: the three existing passes run through one registry with one policy, the K1 and K2 tests pass unchanged behind the handlers, and a knot mixing a transclude fence, an eval fence and a render fence resolves in one walk with correct per-block provenance.
@@ -303,6 +344,11 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 9. Should K3 caching generalise to query results and diagram swatches (LocalOnly engrams with a staleness mark, so an offline render shows cached content honestly), and when? From: `archive_docs/2026-10-28/2026-06-13_polyglot_block_resolver_plan.md:182-185`
 
 ## Findings
+
+- 2026-12-28. `EngineRouteDecision` carries the engine ID and surface
+  contract. `route_filtered` evaluates content type, host and scheme
+  before choosing among them. Recording callbacks alone can report
+  a lower-priority candidate that never influenced the choice.
 
 - 2026-12-24: the eval menu is Lua, not Rhai. `LuaEvaluator` (`crates/script/didge/src/lib.rs`) and `LuaCommandEvaluator` (`crates/script/didge/src/command.rs`) are the `BlockEvaluator`s, and `crates/script/rhai` is gone. `EvaluationPolicy::with_retired` (`crates/inker/inker/src/document/evaluate.rs`) makes an old `rhai eval` fence fail with a message naming `lua eval`. `script-rustpython` implements `ValueEngine` only and runs no fence (`lua-evaluator D47`). The record is `2026-11-21_lua_evaluator_plan.md`, every phase met on 2026-11-23.
 - 2026-12-16. `SessionSurface::semantic_action` already sends pointer
