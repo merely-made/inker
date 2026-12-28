@@ -3,7 +3,7 @@ use std::any::Any;
 use document_session_api::{Coverage, DocumentIssue, Heading, Inspection, InspectionField, InspectionLimit};
 
 use document_canvas::InteractionKind;
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 use genet_host_api::ResourceFetcher;
 use inker::session_engine::{
     DocumentSession, SessionButtonState, SessionClick, SessionCursor, SessionEffect,
@@ -14,9 +14,9 @@ use inker::{DocumentCapabilities, DocumentCapabilityStatus, EngineDocument};
 use netrender::Scene;
 
 use crate::{InPageNavigation, SmolwebDocument};
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 use crate::{SmolwebInlineMediaPolicy, SmolwebTheme};
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 use inker::{SessionEngine, SessionError, SessionSpawnRequest};
 
 fn retained_document_capabilities(_find_reason: impl Into<String>) -> DocumentCapabilities {
@@ -34,22 +34,33 @@ fn retained_document_capabilities(_find_reason: impl Into<String>) -> DocumentCa
     }
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 pub struct SmolwebSessionEngine<Fetch> {
     engine_id: String,
     fetcher: Fetch,
+    held_only: bool,
     theme: SmolwebTheme,
     inline_media: SmolwebInlineMediaPolicy,
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 impl<Fetch> SmolwebSessionEngine<Fetch> {
     pub fn new(engine_id: impl Into<String>, fetcher: Fetch, theme: SmolwebTheme) -> Self {
         Self {
             engine_id: engine_id.into(),
             fetcher,
+            held_only: !cfg!(feature = "smolweb"),
             theme,
             inline_media: SmolwebInlineMediaPolicy::default(),
+        }
+    }
+
+    /// Accept only a supplied body, even if another dependency enables
+    /// broad smolweb loading. Never infer a different reader after routing.
+    pub fn held(engine_id: impl Into<String>, fetcher: Fetch, theme: SmolwebTheme) -> Self {
+        Self {
+            held_only: true,
+            ..Self::new(engine_id, fetcher, theme)
         }
     }
 
@@ -59,7 +70,7 @@ impl<Fetch> SmolwebSessionEngine<Fetch> {
     }
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 impl<Fetch: ResourceFetcher + Send + Sync> SessionEngine<Scene> for SmolwebSessionEngine<Fetch> {
     fn engine_id(&self) -> &str {
         &self.engine_id
@@ -69,24 +80,37 @@ impl<Fetch: ResourceFetcher + Send + Sync> SessionEngine<Scene> for SmolwebSessi
         &self,
         request: &SessionSpawnRequest,
     ) -> Result<Box<dyn DocumentSession<Scene>>, SessionError> {
-        let doc = match &request.body {
-            Some(body) => {
+        let source = (!self.held_only).then_some(&self.fetcher);
+        let doc = match (&request.body, source) {
+            (Some(body), _) => {
                 let mut input = inker::EngineInput::new(&request.address, body);
                 input.content_type = request.content_type.clone();
-                SmolwebDocument::parse_input_with_inline_media(
+                #[cfg(feature = "smolweb")]
+                if source.is_some() {
+                    let doc = SmolwebDocument::parse_input_with_inline_media(
+                        &input, self.theme.clone(), self.inline_media,
+                    );
+                    return Ok(Box::new(SmolwebDocumentSession::new(doc, request.viewport)));
+                }
+                SmolwebDocument::parse_selected(
+                    &self.engine_id,
                     &input,
                     self.theme.clone(),
                     self.inline_media,
-                )
+                )?
             },
-            None => SmolwebDocument::load_input_with_inline_media(
-                &self.fetcher,
+            #[cfg(feature = "smolweb")]
+            (None, Some(fetcher)) => SmolwebDocument::load_input_with_inline_media(
+                fetcher,
                 &request.address,
                 request.content_type.as_deref(),
                 self.theme.clone(),
                 self.inline_media,
             )
             .map_err(SessionError::SpawnFailed)?,
+            (None, _) => return Err(SessionError::Unsupported(format!(
+                "{} requires a held response body", self.engine_id
+            ))),
         };
         Ok(Box::new(SmolwebDocumentSession::new(doc, request.viewport)))
     }

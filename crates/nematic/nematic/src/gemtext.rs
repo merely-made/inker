@@ -148,6 +148,7 @@ impl Lowering {
         });
     }
 
+    #[cfg(feature = "readers")]
     pub(crate) fn push_submit(&mut self, target: &str, label: &str) {
         self.flush_pending();
         self.blocks.push(Block::Paragraph {
@@ -158,6 +159,7 @@ impl Lowering {
         });
     }
 
+    #[cfg(feature = "readers")]
     pub(crate) fn finish(mut self) -> (Vec<Block>, Option<String>) {
         self.flush_pending();
         (self.blocks, self.title)

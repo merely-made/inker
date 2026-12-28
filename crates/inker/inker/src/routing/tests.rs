@@ -325,3 +325,124 @@ fn unregistered_higher_rung_pin_falls_back_to_static() {
     let decision = EngineRoutePolicy::default().route_filtered(&req, |id| id == ENGINE_GENET_WEB);
     assert_eq!(decision.engine_id, ENGINE_GENET_WEB);
 }
+
+#[test]
+fn held_response_distinguishes_disabled_absent_unknown_and_boolean_only() {
+    use ReaderAvailability::*;
+    let policy = EngineRoutePolicy::default();
+    let mut page = request_with_content_type("gemini://example.test/", "Text/Markdown; lang=en");
+    for reason in [Absent, Disabled, Unavailable] {
+        let route = policy.route_response(
+            &page,
+            |id| {
+                assert_eq!(id, ENGINE_NEMATIC_MARKDOWN);
+                reason
+            },
+            false,
+        );
+        assert_eq!(route.selected, None);
+        assert_eq!(route.failure, Some(ReaderFailure::Unavailable));
+        assert_eq!(
+            route.skipped,
+            [ReaderSkip {
+                engine_id: ENGINE_NEMATIC_MARKDOWN.into(),
+                rule: ReaderRule::ContentType,
+                reason,
+            }]
+        );
+    }
+    let route = policy.route_response(&page, |_| false, false);
+    assert_eq!(route.skipped[0].reason, Unavailable);
+    let route = policy.route_response(&page, |_| true, false);
+    assert_eq!(route.selected.unwrap().engine_id, ENGINE_NEMATIC_MARKDOWN);
+    assert_eq!(route.rule, Some(ReaderRule::ContentType));
+    assert!(route.skipped.is_empty());
+    page.content_type = Some("application/x-unknown".into());
+    let route = policy.route_response(&page, |_| true, false);
+    assert_eq!(route.failure, Some(ReaderFailure::NoDeclaration));
+    assert!(route.skipped.is_empty());
+    assert!(route.selected.is_none());
+    page.content_type = None;
+    let route = policy.route_response(&page, |_| true, false);
+    assert_eq!(route.selected.unwrap().engine_id, ENGINE_NEMATIC_GEMTEXT);
+    assert_eq!(route.rule, Some(ReaderRule::Scheme));
+}
+
+#[test]
+fn held_response_visits_each_engine_once_and_requires_an_explicit_fallback() {
+    use ReaderAvailability::*;
+    let mut policy = EngineRoutePolicy::default();
+    let mut page = request_with_content_type("gemini://example.test/", "text/gemini");
+    page.pinned_engine = Some("custom".into());
+    policy
+        .per_host_overrides
+        .insert("example.test".into(), ENGINE_NEMATIC_GEMTEXT.into());
+    let mut seen = vec![];
+    let route = policy.route_response(
+        &page,
+        |id| {
+            seen.push(id.to_owned());
+            match id {
+                "custom" => Absent,
+                ENGINE_NEMATIC_GEMTEXT => Disabled,
+                ENGINE_EXTERNAL_PROTOCOL => Available,
+                _ => unreachable!(),
+            }
+        },
+        true,
+    );
+    assert_eq!(
+        seen,
+        ["custom", ENGINE_NEMATIC_GEMTEXT, ENGINE_EXTERNAL_PROTOCOL]
+    );
+    assert_eq!(
+        route.skipped,
+        [
+            ReaderSkip {
+                engine_id: "custom".into(),
+                rule: ReaderRule::Pin,
+                reason: Absent
+            },
+            ReaderSkip {
+                engine_id: ENGINE_NEMATIC_GEMTEXT.into(),
+                rule: ReaderRule::ContentType,
+                reason: Disabled
+            }
+        ]
+    );
+    assert_eq!(route.rule, Some(ReaderRule::Fallback));
+    assert_eq!(route.selected.unwrap().engine_id, ENGINE_EXTERNAL_PROTOCOL);
+    page.pinned_engine = Some(ENGINE_NEMATIC_GEMTEXT.into());
+    let route = policy.route_response(
+        &page,
+        |id| {
+            assert_eq!(id, ENGINE_NEMATIC_GEMTEXT);
+            Available
+        },
+        true,
+    );
+    assert_eq!(route.rule, Some(ReaderRule::Pin));
+    page.content_type = Some("text/markdown".into());
+    let route = policy.route_response(&page, |_| Available, false);
+    assert_eq!(route.skipped[0].reason, Incompatible);
+    assert_eq!(route.selected.unwrap().engine_id, ENGINE_NEMATIC_MARKDOWN);
+}
+
+#[test]
+fn held_response_checks_host_before_scheme_and_stops_at_winner() {
+    let mut policy = EngineRoutePolicy::default();
+    policy
+        .per_host_overrides
+        .insert("example.test".into(), "custom".into());
+    let page = request("gemini://example.test/");
+    let route = policy.route_response(
+        &page,
+        |id| {
+            assert_eq!(id, "custom");
+            true
+        },
+        true,
+    );
+    assert_eq!(route.rule, Some(ReaderRule::Host));
+    assert!(route.failure.is_none());
+}

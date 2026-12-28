@@ -1,7 +1,7 @@
 # Presentation engines: routing, the flip, shared receiving and the block resolver
 
-**Status 2026-12-28.** [Q6, Gemini Pelt](#q6-gemini-pelt), is next.
-It combines R2 routing evidence with the Q4 action and Q5 read. Planned.
+**Status 2026-12-28.** [Q6, Gemini Pelt](#q6-gemini-pelt) has a typed reader
+decision and a held response path. Turnstone tests the receiving host.
 
 **Status 2026-12-26.** [Q4](#q4-retained-link-activation) compares both
 retained adapters. [Q5](#q5-gemtext-heading-inspection) compares the direct
@@ -251,6 +251,13 @@ can distinguish an examined empty list from an unexamined field using
 only the reply, even with diagnostic logging disabled.
 
 ### Q6. Gemini Pelt
+
+**Implemented 2026-12-28.** [`route_response`](../../../crates/inker/inker/src/routing/response.rs)
+reports matching rules, skipped readers and the terminal reason. Test the
+[held sessions](../../../crates/system/document-lanes/tests/held.rs) with
+`cargo test -p mere-lanes --no-default-features --features gemtext --test held`
+and repeat with `gemtext,markdown`. Both pass. The ordinary engine picker
+keeps its existing fallback behavior.
 
 The executable and fixture live in
 `turnstone/design_docs/2026-08-03_turnstone_engine_adoption_plan.md`

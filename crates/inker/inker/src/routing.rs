@@ -5,6 +5,8 @@ use crate::presentation::{
 };
 
 mod ids;
+mod response;
+pub use response::{ReaderAvailability, ReaderFailure, ReaderRoute, ReaderRule, ReaderSkip};
 pub use ids::{NodeKey, RouteViewId};
 pub use document_session_api::engine_ids::*;
 

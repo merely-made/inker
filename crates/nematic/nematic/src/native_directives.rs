@@ -45,6 +45,7 @@ pub(crate) fn markdown_fence(info: &str) -> Option<NativeDirectiveKind> {
     }
 }
 
+#[cfg(feature = "readers")]
 pub(crate) fn djot_fence(
     language: &str,
     attrs: &jotdown::Attributes<'_>,
@@ -121,6 +122,7 @@ pub(crate) fn markdown_options() -> pulldown_cmark::Options {
     pulldown_cmark::Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
 }
 
+#[cfg(feature = "readers")]
 pub fn djot(source: &str) -> Vec<NativeDirective> {
     use jotdown::{Container, Event, Parser};
 
@@ -155,7 +157,7 @@ pub fn djot(source: &str) -> Vec<NativeDirective> {
     directives
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "readers"))]
 mod tests {
     use super::*;
     use inker::{Block, Engine, EngineInput};

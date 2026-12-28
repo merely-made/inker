@@ -1,49 +1,81 @@
 #![doc(html_root_url = "https://docs.rs/nematic/0.1.0")]
 
+#[cfg(feature = "readers")]
 pub mod feed;
+#[cfg(feature = "readers")]
 pub mod file;
+#[cfg(feature = "readers")]
 pub mod finger;
+#[cfg(feature = "gemtext")]
 pub mod gemtext;
+#[cfg(feature = "readers")]
 pub mod gopher;
+#[cfg(feature = "readers")]
 pub mod guppy;
 #[cfg(feature = "html-fragment")]
 pub mod html;
+#[cfg(feature = "readers")]
 pub mod knot;
 
+#[cfg(feature = "markdown")]
 pub mod markdown;
+#[cfg(feature = "readers")]
 pub mod micron;
+#[cfg(feature = "readers")]
 pub mod misfin;
+#[cfg(feature = "markdown")]
 pub mod native_directives;
+#[cfg(feature = "readers")]
 pub mod nex;
+#[cfg(feature = "readers")]
 pub mod scroll;
+#[cfg(feature = "readers")]
 pub mod spartan;
+#[cfg(feature = "readers")]
 pub mod text;
+#[cfg(feature = "readers")]
 pub mod titan;
 
+#[cfg(feature = "readers")]
 pub use feed::{ENGINE_ID as ENGINE_FEED, FeedEngine};
+#[cfg(feature = "readers")]
 pub use file::{ENGINE_ID as ENGINE_FILE, FileEngine};
+#[cfg(feature = "readers")]
 pub use finger::{ENGINE_ID as ENGINE_FINGER, FingerEngine};
+#[cfg(feature = "gemtext")]
 pub use gemtext::{ENGINE_ID as ENGINE_GEMTEXT, GemtextEngine};
+#[cfg(feature = "readers")]
 pub use gopher::{ENGINE_ID as ENGINE_GOPHER, GopherEngine};
+#[cfg(feature = "readers")]
 pub use guppy::{ENGINE_ID as ENGINE_GUPPY, GuppyEngine};
 #[cfg(feature = "html-fragment")]
 pub use html::{ENGINE_ID as ENGINE_HTML, HtmlFragmentEngine};
+#[cfg(feature = "readers")]
 pub use knot::djot::{DjotKnotEngine, DjotKnotEngine as DjotEngine, ENGINE_ID as ENGINE_DJOT};
+#[cfg(feature = "markdown")]
 pub use markdown::{ENGINE_ID as ENGINE_MARKDOWN, MarkdownEngine};
+#[cfg(feature = "readers")]
 pub use micron::{ENGINE_ID as ENGINE_MICRON_SUBSET, MicronSubsetEngine};
+#[cfg(feature = "readers")]
 pub use micron::{ENGINE_MICRON, MicronEngine};
+#[cfg(feature = "readers")]
 pub use misfin::{ENGINE_ID as ENGINE_MISFIN, MisfinEngine};
+#[cfg(feature = "readers")]
 pub use nex::{ENGINE_ID as ENGINE_NEX, NexEngine};
+#[cfg(feature = "readers")]
 pub use scroll::{ENGINE_ID as ENGINE_SCROLL, ScrollEngine};
+#[cfg(feature = "readers")]
 pub use spartan::{ENGINE_ID as ENGINE_SPARTAN, SpartanEngine};
+#[cfg(feature = "readers")]
 pub use text::{ENGINE_ID as ENGINE_TEXT, TextEngine};
+#[cfg(feature = "readers")]
 pub use titan::{ENGINE_ID as ENGINE_TITAN, TitanEngine};
 
 use inker::Engine;
 
 pub fn engines() -> Vec<Box<dyn Engine>> {
-    #[allow(unused_mut)]
-    let mut engines: Vec<Box<dyn Engine>> = vec![
+    #[cfg(feature = "readers")]
+    let engines: Vec<Box<dyn Engine>> = vec![
         Box::new(MarkdownEngine::new()),
         Box::new(MicronSubsetEngine::new()),
         Box::new(MicronEngine::new()),
@@ -60,9 +92,16 @@ pub fn engines() -> Vec<Box<dyn Engine>> {
         Box::new(MisfinEngine::new()),
         Box::new(NexEngine::new()),
         Box::new(GuppyEngine::new()),
+        #[cfg(feature = "html-fragment")]
+        Box::new(HtmlFragmentEngine::new()),
     ];
-    #[cfg(feature = "html-fragment")]
-    engines.push(Box::new(HtmlFragmentEngine::new()));
+    #[cfg(not(feature = "readers"))]
+    let engines: Vec<Box<dyn Engine>> = vec![
+        #[cfg(feature = "markdown")]
+        Box::new(MarkdownEngine::new()),
+        #[cfg(feature = "gemtext")]
+        Box::new(GemtextEngine::new()),
+    ];
     engines
 }
 
@@ -70,7 +109,21 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub const STAGE: &str = "pre-alpha";
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "readers")))]
+#[test]
+fn narrow_inventory_contains_only_requested_readers() {
+    let engines = engines();
+    let ids: Vec<_> = engines.iter().map(|reader| reader.engine_id()).collect();
+    let expected: &[&str] = &[
+        #[cfg(feature = "markdown")]
+        ENGINE_MARKDOWN,
+        #[cfg(feature = "gemtext")]
+        ENGINE_GEMTEXT,
+    ];
+    assert_eq!(ids, expected);
+}
+
+#[cfg(all(test, feature = "readers"))]
 mod tests {
     use super::*;
     use inker::routing::{

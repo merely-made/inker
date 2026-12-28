@@ -1,4 +1,4 @@
-#![cfg(feature = "smolweb")]
+#![cfg(feature = "gemtext")]
 
 use document_session_api::{
     ContentReport, Coverage, DocumentIssue, DocumentSession, Heading, Inspection, InspectionField,
@@ -18,10 +18,27 @@ fn input(body: &str) -> EngineInput {
 }
 
 fn reader(body: &str) -> SmolwebDocumentSession {
-    SmolwebDocumentSession::new(
-        SmolwebDocument::parse_input(&input(body), SmolwebTheme::Plain),
-        (320, 200),
+    #[cfg(feature = "smolweb")]
+    let document = SmolwebDocument::parse_input(&input(body), SmolwebTheme::Plain);
+    #[cfg(not(feature = "smolweb"))]
+    let document = SmolwebDocument::parse_selected(
+        inker::routing::ENGINE_NEMATIC_GEMTEXT,
+        &input(body),
+        SmolwebTheme::Plain,
+        Default::default(),
     )
+    .unwrap();
+    SmolwebDocumentSession::new(document, (320, 200))
+}
+
+fn replace_body(session: &mut SmolwebDocumentSession, body: &str) {
+    #[cfg(feature = "smolweb")]
+    session.replace_body(ADDRESS, body);
+    #[cfg(not(feature = "smolweb"))]
+    session
+        .document_mut()
+        .replace_selected(inker::routing::ENGINE_NEMATIC_GEMTEXT, &input(body))
+        .unwrap();
 }
 
 #[test]
@@ -109,7 +126,7 @@ fn direct_and_queued_reads_distinguish_empty_partial_and_omitted() {
         prefix.new_appearance((100, 100)),
         Coverage::Partial(vec![heading(1, "Start")], InspectionLimit::IncompleteSource),
     );
-    prefix.replace_body(ADDRESS, SOURCE);
+    replace_body(&mut prefix, SOURCE);
     check(
         prefix,
         Coverage::Complete(vec![
@@ -151,9 +168,12 @@ fn only_content_changes_advance_the_revision() {
     session.try_frame(320, 200).unwrap();
     assert!(session.document_mut().set_theme(SmolwebTheme::Dark));
     assert_eq!(session.content_revision(), Some(first));
-    session.replace_body(ADDRESS, "# Body\n");
+    replace_body(&mut session, "# Body\n");
     let second = session.content_revision().unwrap();
+    #[cfg(feature = "smolweb")]
     session.replace_input(&input("# Input\n"));
+    #[cfg(not(feature = "smolweb"))]
+    replace_body(&mut session, "# Input\n");
     let third = session.content_revision().unwrap();
     session.replace_document(reader("# Document\n").document().document().clone());
     let fourth = session.content_revision().unwrap();
@@ -171,7 +191,7 @@ fn replace(receiver: &mut SessionSurface<Scene>, body: &str) -> u64 {
         .as_any()
         .downcast_mut::<SmolwebDocumentSession>()
         .unwrap();
-    session.replace_body(ADDRESS, body);
+    replace_body(session, body);
     session.content_revision().unwrap()
 }
 

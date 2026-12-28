@@ -13,10 +13,13 @@ name = "mere_document_lanes"
 path = "src/lib.rs"
 
 [features]
-default = []
-retained-clips = ["dep:base64", "dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
+default = ["reader"]
+reader = ["dep:gather", "dep:genet-static-dom"]
+gemtext = ["dep:nematic", "nematic/gemtext"]
+markdown = ["dep:nematic", "nematic/markdown"]
+retained-clips = ["reader", "dep:base64", "dep:eidetic", "dep:serde_json", "dep:tempfile", "gather/portable-clip"]
 netfetch = ["dep:netfetcher", "dep:tokio", "dep:bytes"]
-smolweb = ["dep:errand", "errand/transport", "dep:nematic", "nematic/html-fragment", "dep:tokio"]
+smolweb = ["reader", "gemtext", "markdown", "dep:errand", "errand/transport", "dep:nematic", "nematic/html-fragment", "dep:tokio"]
 
 [dependencies]
 base64 = { version = "0.22", optional = true }
@@ -26,8 +29,8 @@ serde_json = { workspace = true, optional = true }
 document-session-api = { workspace = true }
 inker = { workspace = true }
 genet-host-api = { workspace = true }
-genet-static-dom = { workspace = true }
-gather = { workspace = true }
+genet-static-dom = { workspace = true, optional = true }
+gather = { workspace = true, optional = true }
 netrender = { workspace = true }
 document-canvas = { workspace = true, features = ["netrender"] }
 tinct = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }

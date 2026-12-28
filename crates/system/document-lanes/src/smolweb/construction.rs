@@ -70,7 +70,16 @@ impl SmolwebDocument {
         theme: SmolwebTheme,
         policy: SmolwebInlineMediaPolicy,
     ) -> Self {
-        let mut document = lower(input);
+        Self::from_lowered(lower(input), input, theme, policy)
+    }
+
+    #[cfg(any(feature = "gemtext", feature = "markdown"))]
+    pub(super) fn from_lowered(
+        mut document: EngineDocument,
+        input: &EngineInput,
+        theme: SmolwebTheme,
+        policy: SmolwebInlineMediaPolicy,
+    ) -> Self {
         promote_inline_image_links(&mut document, policy);
         let (style, background) = style_for_theme(&theme, &input.address, &document.content_type);
         let mut retained =

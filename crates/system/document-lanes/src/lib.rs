@@ -1,16 +1,18 @@
+#[cfg(feature = "reader")]
 pub mod reader;
 mod remote;
 mod session;
 pub mod smolweb;
 pub use document_canvas::{DictionaryBlob, DictionaryBlobError, SegmenterDictionaries};
 pub use genet_host_api::{ResourceFetchPolicy, ResourceFetcher};
+#[cfg(feature = "reader")]
 pub use reader::{
     ReaderAccessibilityLink, ReaderAccessibilitySnapshot, ReaderDocumentSession,
     ReaderSessionEngine, lower_article,
 };
 pub use remote::RemoteFetcher;
 pub use session::SmolwebDocumentSession;
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 pub use session::SmolwebSessionEngine;
 pub use smolweb::{
     InPageNavigation, ModeProfile, SmolwebDocument, SmolwebInlineMediaPolicy, SmolwebPalette,

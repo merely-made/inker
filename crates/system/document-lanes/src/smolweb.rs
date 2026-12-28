@@ -15,7 +15,7 @@ use genet_host_api::ResourceFetcher;
 use image::GenericImageView;
 use inker::session_engine::{SessionClick, SessionFocusDirection};
 use inker::{Block, EngineDocument, FoldKey, FoldState, SessionScrollKey};
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 use inker::{Engine, EngineInput, InlineSpan, inline_text};
 use netrender::Scene;
 
@@ -146,7 +146,7 @@ fn rect_contains(rect: Rect, x: f32, y: f32) -> bool {
     x >= rect.origin.x && x <= rect.max_x() && y >= rect.origin.y && y <= rect.max_y()
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 fn promote_inline_image_links(document: &mut EngineDocument, policy: SmolwebInlineMediaPolicy) {
     if !policy.enabled || !is_gemtext_document(document) {
         return;
@@ -170,7 +170,7 @@ fn promote_inline_image_links(document: &mut EngineDocument, policy: SmolwebInli
     }
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 fn is_gemtext_document(document: &EngineDocument) -> bool {
     document
         .content_type
@@ -179,7 +179,7 @@ fn is_gemtext_document(document: &EngineDocument) -> bool {
         .is_some_and(|value| value.trim().eq_ignore_ascii_case("text/gemini"))
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 fn image_link(block: &Block) -> Option<(String, String)> {
     let Block::Paragraph { spans } = block else {
         return None;
@@ -195,7 +195,7 @@ fn without_fragment(url: &str) -> &str {
     url.split_once('#').map_or(url, |(base, _)| base)
 }
 
-#[cfg(feature = "smolweb")]
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
 fn looks_like_image_url(url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let extension = path.rsplit_once('.').map(|(_, extension)| extension);
@@ -388,6 +388,9 @@ mod typography_tests;
 #[cfg(test)]
 #[path = "smolweb/reading_anchor_tests.rs"]
 mod reading_anchor_tests;
+
+#[cfg(any(feature = "gemtext", feature = "markdown"))]
+mod held;
 
 #[path = "smolweb/construction.rs"]
 mod construction;

@@ -1,6 +1,6 @@
 # Smolweb fidelity: trust, Micron conformance, Turnstone stages and fetch actor adoption
 
-**Status 2026-12-28.** T2 now includes the planned Gemini Pelt reader checks.
+**Status 2026-12-28.** T2 includes the Gemini Pelt reader checks.
 The full Turnstone format cases remain separate.
 
 **Status:** 2026-10-28: cut from `2026-07-01_smolweb_fidelity_plan.md`, archived in `archive_docs/2026-10-28/`. Built: the one render path (WS4, R0 to R6, done 2026-10-06, which superseded WS3's bespoke rendering); WS1's feed fields, guid and enclosures, the Spartan prompt, gopher's raw item type, the `8`/`T` fix and CSO; Turnstone's S4; Micron's reading slice with both consumer integrations; Micron lane 3 (forms, headed acceptance 2026-09-13); and the fetch actor's admission and joined shutdown, qualified in Mere (2026-10-27). Open: WS2 trust (not started), the WS1 residue, Micron lanes 1 and 4, Turnstone S1 to S3, and Turnstone's adoption of the fetch actor.
@@ -51,6 +51,12 @@ document-lanes chooses its lowering by content type before scheme for `text/plai
 - From: `archive_docs/2026-10-28/2026-07-01_smolweb_fidelity_plan.md:108-122`
 
 #### Gemini Pelt reader selection
+
+**Implemented 2026-12-28.** `SmolwebSessionEngine::held` invokes the
+[selected reader](../../../crates/system/document-lanes/src/smolweb/held.rs)
+with an admitted body. The focused tests pass with Gemtext alone and
+with Markdown added. Hosts that previously selected Nematic with defaults
+off for the whole non-HTML set now enable `readers` explicitly.
 
 For [Q6](../../inker_docs/implementation_strategy/2026-10-28_presentation_engines_plan.md#q6-gemini-pelt)
 separate reader features in [Nematic](../../../crates/nematic/nematic/Cargo.toml)

@@ -70,8 +70,14 @@ impl Engine for MarkdownEngine {
             }
             converter.handle(event);
         }
-        let mut blocks = converter.finish();
-        crate::knot::expand::project_guests(&mut blocks);
+        let blocks = converter.finish();
+        // A standalone Markdown reader leaves guest languages as code.
+        #[cfg(feature = "readers")]
+        let blocks = {
+            let mut blocks = blocks;
+            crate::knot::expand::project_guests(&mut blocks);
+            blocks
+        };
         let title = first_h1_text(&blocks);
         tracing::debug!(
             block_count = blocks.len(),

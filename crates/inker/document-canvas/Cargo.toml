@@ -29,7 +29,7 @@ paint_list_render = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-nematic = { workspace = true }
+nematic = { workspace = true, features = ["readers"] }
 
 [lints]
 workspace = true

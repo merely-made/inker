@@ -43,7 +43,7 @@ tokio = { version = "1", features = ["rt", "time"], optional = true }
 
 [dev-dependencies]
 eidetic.workspace = true
-nematic.workspace = true
+nematic = { workspace = true, features = ["readers"] }
 oxjsonld = "0.2"
 oxrdf = "0.3"
 genet-static-dom.workspace = true

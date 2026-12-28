@@ -1,5 +1,9 @@
 # nematic
 
+With defaults off, select `gemtext` and `markdown` independently for
+held documents. Use `readers` for the full non-HTML set (including Djot
+and Micron). The default `html-fragment` feature includes that set.
+
 `nematic` is the portable smolweb and lightweight-document engine family for
 Genet and its hosts. Its engines lower protocol and authored formats
 into Inker's `EngineDocument` model for stored, authored, and worker-shippable
