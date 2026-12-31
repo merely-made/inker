@@ -82,6 +82,20 @@ fn unsupported(operation: &str) -> SurfaceError {
     SurfaceError::Unsupported(format!("Servo host does not support {operation}"))
 }
 
+fn click_target(
+    request: SurfaceAccessibilityActionRequest,
+) -> Result<(servo::accesskit::TreeId, servo::accesskit::NodeId), SurfaceError> {
+    if request.action != accesskit::Action::Click || request.data.is_some() {
+        return Err(unsupported(
+            "accessibility actions other than a plain click",
+        ));
+    }
+    Ok((
+        servo::accesskit::TreeId(request.target_tree.0),
+        servo::accesskit::NodeId(request.target_node.0),
+    ))
+}
+
 fn map_cursor(cursor: ServoCursor) -> CursorShape {
     match cursor {
         ServoCursor::Default => CursorShape::Default,
@@ -240,9 +254,12 @@ impl GraftSurface for ServoGraftSurface {
 
     fn send_accessibility_action(
         &mut self,
-        _request: SurfaceAccessibilityActionRequest,
+        request: SurfaceAccessibilityActionRequest,
     ) -> Result<(), SurfaceError> {
-        Err(unsupported("unadvertised accessibility actions"))
+        let (tree, node) = click_target(request)?;
+        self.inner
+            .send_accessibility_click(tree, node)
+            .map_err(map_error)
     }
 
     fn resize(&mut self, width: u32, height: u32) -> Result<(), SurfaceError> {
@@ -489,6 +506,37 @@ fn tree_id(raw: u128) -> SurfaceAccessibilityTreeId {
 mod tests {
     use super::*;
     use accesskit::{Action, Node, NodeId, Rect, Role, TreeId, TreeInfo, Uuid};
+
+    #[test]
+    fn servo_click_preserves_the_full_address_and_never_discards_action_data() {
+        let request = SurfaceAccessibilityActionRequest {
+            action: Action::Click,
+            target_tree: TreeId(Uuid::from_u64_pair(0xfeed_beef_cafe_1234, 95)),
+            target_node: NodeId(u64::MAX - 1),
+            data: None,
+        };
+        let (tree, node) = click_target(request.clone()).unwrap();
+        assert_eq!(tree.0, request.target_tree.0);
+        assert_eq!(node.0, request.target_node.0);
+        for action in [Action::Focus, Action::SetValue, Action::ScrollIntoView] {
+            let other = SurfaceAccessibilityActionRequest {
+                action,
+                ..request.clone()
+            };
+            assert!(matches!(
+                click_target(other),
+                Err(SurfaceError::Unsupported(_))
+            ));
+        }
+        let with_data = SurfaceAccessibilityActionRequest {
+            data: Some(accesskit::ActionData::Value("unexpected".into())),
+            ..request
+        };
+        assert!(matches!(
+            click_target(with_data),
+            Err(SurfaceError::Unsupported(_))
+        ));
+    }
 
     #[test]
     fn serialized_servo_updates_convert_to_the_surface_contract_unchanged() {

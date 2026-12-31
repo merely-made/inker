@@ -117,6 +117,12 @@ Page capture P1 landed at the Inker boundary: host-minted request ids, viewport-
 - From: `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:12-15, 229-240`
 
 ### R8. Weld, Scry and Graft adapter gates
+
+**2026-12-30: Servo Click.** Use the existing Graft action contract.
+Preserve the full tree UUID and node across AccessKit versions and refuse
+unsupported requests rather than dropping their data. Turnstone O7 checks
+the native press and the resulting page change.
+
 Adapter done when the surface contract preserves input units and explicit refusals, Weld exposes owned widget textures separately from new-window events, Weld and Scry carry transfer outcomes, Scry can hide a view and query the native WebView2 controller, and the Servo 0.9 adapter reports and forwards only the input it can deliver. Exercise direct and shared receiving paths; a producer call alone does not qualify Turnstone.
 
 `SurfaceSpawnRequest::request_filter` puts each request of a page to the host before it leaves (`inker/src/surface_engine/requests.rs`). The three adapters hand it to their engine, and `WebSurfaceCapabilities::request_filter` names what that engine loads without asking: web sockets in WebView2 and CEF, a shared worker's own requests in WebView2, and in Servo the address a redirect leads to. Servo can send only pages elsewhere. The WebKit producers of `scrying` take rule lists instead and don't offer it.
@@ -352,6 +358,12 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 
 ## Findings
 
+- 2026-12-30: `graft-engine/src/servo.rs` received typed requests but
+  refused every action. Servo 0.9 handles only a plain Click. Its AccessKit
+  and Inker's share the UUID representation, so only the tree and node
+  wrappers change. The host still enables `grafting-servo/servo` and
+  supplies its ICU patches (`0a882b2` separates the feature owners).
+
 - 2026-12-28. `EngineRouteDecision` carries the engine ID and surface
   contract. `route_filtered` evaluates content type, host and scheme
   before choosing among them. Recording callbacks alone can report
@@ -409,6 +421,8 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 - 2026-12-24: open question 8 and Findings brought in line with the finished Lua evaluator plan. Doc only.
 - 2026-12-24: D2's Inker half landed in `bed2c03`: the flip carries no cookies. Graphshell's `cookies_flip.rs` is still to go.
 - 2026-12-24: R8 adds `RequestFilter`: a host can pass, stop or redirect what a page in Weld, Scry or Graft asks for. The host that uses it is Turnstone, for its filter lists.
+- 2026-12-30: R8 forwards admitted Click requests through the Servo adapter
+  and tests address preservation, unsupported actions and unexpected data.
 
 ## Received from the backlog holder, 2026-10-28
 
