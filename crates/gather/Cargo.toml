@@ -1,5 +1,5 @@
 [package]
-rust-version = "1.97.1"
+rust-version = "1.101"
 name = "mere-gather"
 version.workspace = true
 edition.workspace = true
@@ -44,8 +44,8 @@ tokio = { version = "1", features = ["rt", "time"], optional = true }
 [dev-dependencies]
 eidetic.workspace = true
 nematic = { workspace = true, features = ["readers"] }
-oxjsonld = "0.2"
-oxrdf = "0.3"
+oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
+oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.6" }
 genet-static-dom.workspace = true
 pollster = "1"
 tempfile = "3"

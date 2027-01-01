@@ -1,16 +1,16 @@
 use super::*;
 
 fn named_node(iri: &str) -> NamedNode {
-    NamedNode::new(iri).expect("fixture IRI")
+    NamedNode::new(iri.to_owned()).expect("fixture IRI")
 }
 
 fn blank_node(id: &str) -> BlankNode {
-    BlankNode::new(id).expect("fixture blank node")
+    BlankNode::new(id.to_owned()).expect("fixture blank node")
 }
 
 fn collect_blank_nodes(dataset: &Dataset) -> Vec<BlankNode> {
     let mut nodes = HashSet::new();
-    for quad in dataset.iter().map(|quad| quad.into_owned()) {
+    for quad in dataset.iter() {
         if let NamedOrBlankNode::BlankNode(node) = quad.subject {
             nodes.insert(node);
         }
@@ -73,8 +73,8 @@ fn isomorphic_dataset(expected: &Dataset, actual: &Dataset) -> bool {
     if expected.len() != actual.len() {
         return false;
     }
-    let expected_quads: Vec<_> = expected.iter().map(|quad| quad.into_owned()).collect();
-    let actual_quads: HashSet<_> = actual.iter().map(|quad| quad.into_owned()).collect();
+    let expected_quads: Vec<_> = expected.iter().collect();
+    let actual_quads: HashSet<_> = actual.iter().collect();
     let expected_nodes = collect_blank_nodes(expected);
     let actual_nodes = collect_blank_nodes(actual);
     if expected_nodes.len() != actual_nodes.len() {
@@ -141,10 +141,10 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         .for_slice(&json_ld)
         .with_load_document_callback(|url, _options| {
             if url == "http://www.w3.org/ns/anno.jsonld" {
-                Ok(JsonLdRemoteDocument {
-                    document: W3C_ANNOTATION_CONTEXT.as_bytes().to_vec(),
-                    document_url: url.to_owned(),
-                })
+                Ok(JsonLdRemoteDocument::new(
+                    W3C_ANNOTATION_CONTEXT.as_bytes(),
+                    url,
+                ))
             } else {
                 Err::<JsonLdRemoteDocument, _>(
                     format!("offline test rejected remote @context: {url}").into(),
@@ -224,13 +224,13 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         Quad::new(
             target.clone(),
             named_node("https://merely-made.org/ns/eidetic#captureHash"),
-            Literal::new_simple_literal(record.target.capture_hash.to_string()),
+            Literal::from(record.target.capture_hash.to_string()),
             default_graph.clone(),
         ),
         Quad::new(
             target.clone(),
             named_node("https://merely-made.org/ns/eidetic#captureEvidenceHash"),
-            Literal::new_simple_literal(
+            Literal::from(
                 record
                     .target
                     .capture_evidence_hash
@@ -242,13 +242,13 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         Quad::new(
             target,
             named_node("https://merely-made.org/ns/eidetic#canonicalTextHash"),
-            Literal::new_simple_literal(record.target.canonical_text_hash.to_string()),
+            Literal::from(record.target.canonical_text_hash.to_string()),
             default_graph.clone(),
         ),
         Quad::new(
             source,
             named_node("http://purl.org/dc/elements/1.1/format"),
-            Literal::new_simple_literal(record.target.source.format.clone()),
+            Literal::from(record.target.source.format.clone()),
             default_graph.clone(),
         ),
         Quad::new(
@@ -260,19 +260,21 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         Quad::new(
             position.clone(),
             named_node(&format!("{oa}start")),
-            Literal::new_typed_literal(
+            Literal::new_typed(
                 position_selector.start.to_string(),
                 named_node("http://www.w3.org/2001/XMLSchema#nonNegativeInteger"),
-            ),
+            )
+            .expect("a non-negative integer is not language-tagged"),
             default_graph.clone(),
         ),
         Quad::new(
             position,
             named_node(&format!("{oa}end")),
-            Literal::new_typed_literal(
+            Literal::new_typed(
                 position_selector.end.to_string(),
                 named_node("http://www.w3.org/2001/XMLSchema#nonNegativeInteger"),
-            ),
+            )
+            .expect("a non-negative integer is not language-tagged"),
             default_graph.clone(),
         ),
         Quad::new(
@@ -284,19 +286,19 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         Quad::new(
             quote.clone(),
             named_node(&format!("{oa}exact")),
-            Literal::new_simple_literal(quote_selector.exact),
+            Literal::from(quote_selector.exact),
             default_graph.clone(),
         ),
         Quad::new(
             quote.clone(),
             named_node(&format!("{oa}prefix")),
-            Literal::new_simple_literal(quote_selector.prefix),
+            Literal::from(quote_selector.prefix),
             default_graph.clone(),
         ),
         Quad::new(
             quote,
             named_node(&format!("{oa}suffix")),
-            Literal::new_simple_literal(quote_selector.suffix),
+            Literal::from(quote_selector.suffix),
             default_graph.clone(),
         ),
         Quad::new(
@@ -308,7 +310,7 @@ fn annotation_json_ld_expands_to_expected_rdf_dataset_offline() {
         Quad::new(
             fragment.clone(),
             named_node("http://www.w3.org/1999/02/22-rdf-syntax-ns#value"),
-            Literal::new_simple_literal(fragment_selector.value),
+            Literal::from(fragment_selector.value),
             default_graph.clone(),
         ),
         Quad::new(

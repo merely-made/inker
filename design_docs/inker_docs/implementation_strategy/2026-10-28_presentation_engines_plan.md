@@ -1,5 +1,11 @@
 # Presentation engines: routing, the flip, shared receiving and the block resolver
 
+**Status 2027-01-01.** The offline annotation comparison uses Oxigraph
+0.6 from the family fork. It expands to the same dataset without an
+external request. The shared minimum is Rust 1.101.
+See `mere/design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md`,
+D40, D43, D75 and D77.
+
 **Status 2026-12-28.** [Q6, Gemini Pelt](#q6-gemini-pelt) has a typed reader
 decision and a held response path. Turnstone tests the receiving host.
 
@@ -357,6 +363,15 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 9. Should K3 caching generalise to query results and diagram swatches (LocalOnly engrams with a staleness mark, so an offline render shows cached content honestly), and when? From: `archive_docs/2026-10-28/2026-06-13_polyglot_block_resolver_plan.md:182-185`
 
 ## Findings
+
+- 2026-12-31. The [annotation fixture](../../../crates/gather/src/eidetic_bridge/tests/json_ld.rs)
+  uses Oxigraph in a development dependency. With the 0.6 API the
+  iterator returns owned quads directly. The comparison matches blank
+  nodes across the whole dataset and keeps the context local.
+  On 2027-01-01 a fresh resolution selected oxrdf and oxjsonld at
+  7c342cdc. The workspace check and 17 gather tests passed on Rust
+  1.101.0, including offline expansion. The 30 Python tests passed
+  separately. This does not enable Python by default.
 
 - 2026-12-30: `graft-engine/src/servo.rs` received typed requests but
   refused every action. Servo 0.9 handles only a plain Click. Its AccessKit
