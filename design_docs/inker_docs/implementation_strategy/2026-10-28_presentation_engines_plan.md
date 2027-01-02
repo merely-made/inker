@@ -6,6 +6,11 @@ external request. The shared minimum is Rust 1.101.
 See `mere/design_docs/mere_docs/implementation_strategy/2026-12-22_standards_scale_plan.md`,
 D40, D43, D75 and D77.
 
+**Status 2027-01-02.** [D4](#decisions) revives the flip, which D2 had
+parked. [F1](#f1-a-host-that-fires-the-flip) and [F2](#f2-the-form-layer)
+carry address, scroll and form values from Genet to Scry in Turnstone.
+F3 to F5 are open again and not started.
+
 **Status 2026-12-28.** [Q6, Gemini Pelt](#q6-gemini-pelt) has a typed reader
 decision and a held response path. Turnstone tests the receiving host.
 
@@ -147,14 +152,29 @@ Three tails of the archived native surface compositing plan: make `start_capture
 - From: `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:63-68`
 
 ### F1. A host that fires the flip
-`inker::flip` holds the traits, `flip_forward`, `flip_back`, the Scry receiver and the Genet donor, but no host calls it; only `crates/system/fetch/src/cookies_flip.rs` references it. The trigger the plan meant to intercept (the genet to `scrying.web` pin switch) left with meerkat. The forward flip carried URL, scroll and session before the host was retired.
+Turnstone fires it (`turnstone: src/shell/page_flip.rs`). Choosing another
+engine for a page, or for a whole site, emits `Effect::CarryPage` before the
+old engine closes. The shell reads the Genet page there and holds the state
+in memory. The next Scry surface for that node takes it; any other engine, or
+closing the page, drops it. Scry loads the address itself, and the state goes
+in through `request_script_result` once the same address has finished loading.
+If another address opens, such as a sign-in page, nothing is put in.
 - Done when: a host intercepts the genet to `scrying.web` transition, captures the donor and injects into the receiver, so the switch becomes a flip.
 - Needs: open question 2.
 - Rulings: -
 - From: `archive_docs/2026-10-28/2026-06-23_genet_scrying_flipcarrier_plan.md:188-207`; `archive_docs/2026-10-28/2026-06-23_genet_scrying_flipcarrier_plan.md:9-21`
 
 ### F2. The FORM layer
-Form values degrade today. Capturing them needs a synchronous genet-DOM read, and the full `verso-genet` donor capture (DOM and forms) needs an off-thread genet document.
+`GenetDonor` reads the controls the person changed: text, check boxes, radio
+buttons and lists. It leaves behind hidden fields (they belong to the page's
+session in the other engine), passwords, card numbers, one-time codes and
+chosen files. `scry_restore.js` finds each control by name or id and its place
+among controls that share it, sets it, and sends `input` and `change` events.
+A text or check box that already changed in the receiving page is left alone.
+Fields that a page adds late are looked for during five seconds, or until the
+person starts using the page. Frames and shadow trees are not read.
+Genet's scripted documents (Turnstone's `scripted-webgl` feature) are not
+read yet: `ScriptedDocumentSession` has no way to reach its DOM or scroll.
 - Done when: the source states none; the layer must degrade and never block.
 - Needs: F1.
 - Rulings: -
@@ -350,10 +370,14 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 
   Links: area Inker · draws on mere:engine-split D21 · summary graft-engine, scrying-engine and weld-engine stay separate crates so that inker stays publishable.
 
+- **D4. The flip is revived (Mark, 2027-01-02):** Evidence: Mark asked whether "we would essentially be able to move data between these engines in a defined manner", and whether WIT could help. Offered: "If you revive it, I'd start with Genet to Scry, carrying address, scroll and forms", with cookies left uncopied. Answer: "Agreed. Revive." What follows: F1 to F5 are no longer parked and Turnstone is the host. `turnstone:user_agent_taxonomy D18` stands, so a flipped page can arrive signed out. A "bring my login" action was mentioned and not ruled. The carried types stay Rust for now, because both engines run in Turnstone's process. They are plain records and variants, so a WIT package can describe them when an engine in another process or an extension needs them (`graphshell:stack-components D2`, `D9`). Outcome: contradicts D2's parking, by Mark's answer; the rest of D2 stands.
+
+  Links: area Inker · draws on turnstone:user_agent_taxonomy D18 · amends presentation-engines D2 · plans presentation-engines F1, F2, F3, F4, F5 · summary The flip is revived with Turnstone as its host, first from Genet to Scry with address, scroll and form values, without cookies.
+
 ## Open questions
 
 1. Answered 2026-12-23 (D1): Turnstone. Which host carries the picker's surfaces (the engine manager, the per-node picker, the no-handler state) and the registry fold-in, now that meerkat has gone? Pelt consumes routing and hosts scrying surfaces, and Turnstone consumes routing; the source names neither as the picker host. From: `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:16-19`; `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:960-961`
-2. Answered 2026-12-23 (D2): none for now; `inker::flip` is library-only. Which host fires the flip? The source's options: re-home the host wiring to Turnstone or another current host, or record `inker::flip` as library-only until a host asks for it. From: `archive_docs/2026-10-28/2026-06-23_genet_scrying_flipcarrier_plan.md:204-207`
+2. Answered 2027-01-02 (D4): Turnstone. (D2 had answered none for now.) Which host fires the flip? The source's options: re-home the host wiring to Turnstone or another current host, or record `inker::flip` as library-only until a host asks for it. From: `archive_docs/2026-10-28/2026-06-23_genet_scrying_flipcarrier_plan.md:204-207`
 3. Two `EngineProfileBinding` types exist, pandect's scope enum and inker's `user_data_dir` struct. Rename one, declare inker's the v0b seam, or merge them? From: `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:1080-1082`
 4. Two picker progress entries, the shared Weld input follow-up (2026-10-06) and the current upstream and coordinated consumer family (2026-10-07), are still marked in progress with no closing entry. Are they closed? From: `archive_docs/2026-10-28/2026-06-15_engine_picker_and_pluggability_plan.md:204, 293`
 5. The render ladder tails (keyboard dispatch, interactive-region refinement, routing article `main_text` into the eidetic corpus, and a `pump()` before the scripted extract) wait on the rethink Mark called for at S50 ("render ladder needs rethinking"). Do they stay with this plan, and after what rethink? From: `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:967-973`
@@ -364,6 +388,8 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 
 ## Findings
 
+- 2027-01-02: D2's evidence said Turnstone already keeps scroll and form per node in `BrowserNodeState`. The fields exist and are saved, but nothing in Turnstone fills `scroll` or `form_draft` from a page, so an engine change lost both until F1. F2's other obstacle, an off-thread Genet document, is also gone: Turnstone holds the session and reads it directly.
+- 2027-01-02: Graphshell's `cookies_flip.rs`, which D2 left to be removed, went in Graphshell `df6eaadf1`.
 - 2026-12-31. The [annotation fixture](../../../crates/gather/src/eidetic_bridge/tests/json_ld.rs)
   uses Oxigraph in a development dependency. With the 0.6 API the
   iterator returns owned quads directly. The comparison matches blank
@@ -408,6 +434,12 @@ Mark, 2026-12-23, answered four calls put to him together in the project chat, a
 
 ## Progress
 
+- 2027-01-02: Genet to Scry carries the address, the scroll position and the fields
+  the person changed, used by Turnstone when a page changes engine. Turnstone's
+  `page_flip_scry_windows.scn` runs it in the app on Windows. Check boxes and lists
+  are covered by unit tests only, because a Genet page without authored events does
+  not yet toggle a check box when it is clicked. Still open: reading a scripted Genet
+  page, and every other pair of engines.
 - 2026-12-26. The [Q4 receiver](../../../support/document-contract/tests/link.rs)
   uses Genet engines only as test dependencies. Run
   `cargo test -p document-contract --test link -- --ignored` with a native

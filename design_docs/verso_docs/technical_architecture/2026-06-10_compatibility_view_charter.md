@@ -12,6 +12,8 @@
 > via API" in §4, the one-shot session export in §5, and "cookies carried" in
 > §7's V1 condition. The rest remains the design authority for a flip, should a
 > host ask for one.
+> **Amendment, 2027-01-02.** `presentation-engines D4` revives the flip with
+> Turnstone as its host. The limits on cookies above still stand.
 **Date**: 2026-06-10
 **Status**: Charter decision (Mark, 2026-06-10 conversation). The first-flip
 implementation now lives in the consolidated `verso-tile` crate, whose session

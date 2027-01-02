@@ -1,28 +1,44 @@
+use serde::Deserialize;
+
 use crate::flip::api::{Carry, FlipReceiver, FormValues, LayerSet, PortableViewState};
+use crate::surface_engine::{NavigationEvent, SurfaceError, WebRequestId, WebSurface};
 
-pub trait ScrySurface {
-    fn navigate(&mut self, url: &str) -> Result<(), String>;
-    fn run_script(&mut self, js: &str) -> Result<String, String>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NavSignal {
-    Started,
-    Completed { success: bool },
-}
+const RESTORE: &str = include_str!("scry_restore.js");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
     Pending,
     Navigating,
+    Restoring(WebRequestId),
     Done,
 }
 
+/// Puts a carried page state into a system web view once the same page has loaded.
+#[derive(Debug)]
 pub struct ScryForward {
     url: Option<String>,
     scroll: (f32, f32),
-    form: Option<FormValues>,
+    form: FormValues,
     phase: Phase,
+}
+
+/// What the page took at the first try. It goes on looking for late fields after that.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct RestoreReport {
+    pub restored: u32,
+    /// Fields that already had a new value in the receiving page.
+    pub kept: u32,
+    pub missing: u32,
+    pub scrolled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RestoreStep {
+    Waiting,
+    Restoring,
+    /// The web view loaded another address, such as a sign-in page.
+    Elsewhere,
+    Failed(String),
 }
 
 impl ScryForward {
@@ -32,7 +48,7 @@ impl ScryForward {
         Self {
             url: state.url,
             scroll: state.scroll,
-            form: state.form,
+            form: state.form.unwrap_or_default(),
             phase: Phase::Pending,
         }
     }
@@ -41,71 +57,101 @@ impl ScryForward {
         self.url.is_some()
     }
 
-    pub fn begin(&mut self, surface: &mut dyn ScrySurface) -> Result<(), String> {
-        if self.phase != Phase::Pending {
-            return Ok(());
+    ///
+    /// # Errors
+    /// When the surface refuses the address.
+    pub fn begin(&mut self, surface: &mut dyn WebSurface) -> Result<(), SurfaceError> {
+        if self.phase == Phase::Pending
+            && let Some(url) = &self.url
+        {
+            surface.navigate_to_url(url)?;
         }
-        match &self.url {
-            Some(url) => {
-                surface.navigate(url)?;
-                self.phase = Phase::Navigating;
-                Ok(())
+        self.loading();
+        Ok(())
+    }
+
+    /// For a surface that was spawned with the address and is already loading it.
+    pub fn loading(&mut self) {
+        if self.phase == Phase::Pending {
+            self.phase = if self.url.is_some() {
+                Phase::Navigating
+            } else {
+                Phase::Done
+            };
+        }
+    }
+
+    pub fn on_navigation(
+        &mut self,
+        event: &NavigationEvent,
+        surface: &mut dyn WebSurface,
+        request: WebRequestId,
+    ) -> RestoreStep {
+        if self.phase != Phase::Navigating {
+            return RestoreStep::Waiting;
+        }
+        match event {
+            NavigationEvent::Finished { url, .. }
+                if url.is_empty() || url.starts_with("about:") =>
+            {
+                RestoreStep::Waiting
             },
-            None => {
+            NavigationEvent::Finished { url, .. } => {
                 self.phase = Phase::Done;
-                Ok(())
+                let Some(script) = self.restore_script(url) else {
+                    return RestoreStep::Elsewhere;
+                };
+                match surface.request_script_result(request, &script) {
+                    Ok(()) => {
+                        self.phase = Phase::Restoring(request);
+                        RestoreStep::Restoring
+                    },
+                    Err(error) => RestoreStep::Failed(error.to_string()),
+                }
+            },
+            NavigationEvent::Failed { reason, .. } => {
+                self.phase = Phase::Done;
+                RestoreStep::Failed(reason.clone())
+            },
+            NavigationEvent::Started { .. } | NavigationEvent::Committed { .. } => {
+                RestoreStep::Waiting
             },
         }
     }
 
-    pub fn on_nav(&mut self, signal: NavSignal, surface: &mut dyn ScrySurface) {
-        if self.phase != Phase::Navigating {
-            return;
+    /// `None` when the result answers another request.
+    pub fn on_script(
+        &mut self,
+        id: WebRequestId,
+        result: &Result<String, SurfaceError>,
+    ) -> Option<Result<RestoreReport, String>> {
+        if self.phase != Phase::Restoring(id) {
+            return None;
         }
-        match signal {
-            NavSignal::Started => {},
-            NavSignal::Completed { success } => {
-                if success {
-                    if let Some(js) = self.restore_script() {
-                        if let Err(err) = surface.run_script(&js) {
-                            tracing_warn(&format!("scry flip: restore script failed: {err}"));
-                        }
-                    }
-                }
-                self.phase = Phase::Done;
-            },
-        }
+        self.phase = Phase::Done;
+        Some(match result {
+            Ok(json) => serde_json::from_str(json).map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        })
     }
 
     pub fn is_done(&self) -> bool {
         self.phase == Phase::Done
     }
 
-    fn restore_script(&self) -> Option<String> {
-        let has_scroll = self.scroll != (0.0, 0.0);
-        let fields = self.form.as_ref().map(|f| f.0.as_slice()).unwrap_or(&[]);
-        if !has_scroll && fields.is_empty() {
+    fn restore_script(&self, landed: &str) -> Option<String> {
+        let page = without_fragment(self.url.as_deref()?);
+        if without_fragment(landed) != page {
             return None;
         }
-        let mut js = String::from("(function(){");
-        if has_scroll {
-            js.push_str(&format!(
-                "window.scrollTo({},{});",
-                self.scroll.0, self.scroll.1
-            ));
-        }
-        for (key, value) in fields {
-            js.push_str(&format!(
-                "(function(k,v){{var es=document.getElementsByName(k);\
-                 if(es.length){{for(var i=0;i<es.length;i++)es[i].value=v;}}\
-                 else{{var e=document.getElementById(k);if(e)e.value=v;}}}})({},{});",
-                js_string(key),
-                js_string(value),
-            ));
-        }
-        js.push_str("})();");
-        Some(js)
+        let args = serde_json::to_string(&(page, self.scroll.0, self.scroll.1, &self.form.0));
+        let args = args.expect("strings and numbers serialize");
+        Some(format!("{}(...{args})", RESTORE.trim_end()))
     }
+}
+
+fn without_fragment(url: &str) -> &str {
+    url.split_once('#').map_or(url, |(page, _)| page)
 }
 
 impl FlipReceiver for ScryForward {
@@ -120,137 +166,6 @@ impl FlipReceiver for ScryForward {
     }
 }
 
-fn js_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-#[inline]
-fn tracing_warn(msg: &str) {
-    #[cfg(debug_assertions)]
-    eprintln!("[verso-scry] {msg}");
-    #[cfg(not(debug_assertions))]
-    let _ = msg;
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Default)]
-    struct MockSurface {
-        navigated: Option<String>,
-        scripts: Vec<String>,
-    }
-    impl ScrySurface for MockSurface {
-        fn navigate(&mut self, url: &str) -> Result<(), String> {
-            self.navigated = Some(url.to_string());
-            Ok(())
-        }
-        fn run_script(&mut self, js: &str) -> Result<String, String> {
-            self.scripts.push(js.to_string());
-            Ok(String::new())
-        }
-    }
-
-    fn forward_state() -> PortableViewState {
-        PortableViewState {
-            url: Some("https://example.com/app".into()),
-            scroll: (0.0, 200.0),
-            form: Some(FormValues(vec![("user".into(), "ada".into())])),
-            dom_snapshot: None,
-            visual: None,
-        }
-    }
-
-    #[test]
-    fn begin_navigates_to_the_target() {
-        let mut surface = MockSurface::default();
-        let mut flip = ScryForward::new(forward_state());
-        flip.begin(&mut surface).unwrap();
-        assert_eq!(
-            surface.navigated.as_deref(),
-            Some("https://example.com/app")
-        );
-        assert!(!flip.is_done());
-    }
-
-    #[test]
-    fn restore_runs_once_on_successful_completion() {
-        let mut surface = MockSurface::default();
-        let mut flip = ScryForward::new(forward_state());
-        flip.begin(&mut surface).unwrap();
-        flip.on_nav(NavSignal::Started, &mut surface);
-        assert!(surface.scripts.is_empty());
-        flip.on_nav(NavSignal::Completed { success: true }, &mut surface);
-        assert_eq!(surface.scripts.len(), 1);
-        let js = &surface.scripts[0];
-        assert!(js.contains("scrollTo(0,200)"));
-        assert!(js.contains("\"user\"") && js.contains("\"ada\""));
-        assert!(flip.is_done());
-        flip.on_nav(NavSignal::Completed { success: true }, &mut surface);
-        assert_eq!(surface.scripts.len(), 1);
-    }
-
-    #[test]
-    fn failed_load_finishes_without_restoring() {
-        let mut surface = MockSurface::default();
-        let mut flip = ScryForward::new(forward_state());
-        flip.begin(&mut surface).unwrap();
-        flip.on_nav(NavSignal::Completed { success: false }, &mut surface);
-        assert!(surface.scripts.is_empty());
-        assert!(flip.is_done());
-    }
-
-    #[test]
-    fn no_url_is_terminal_after_begin() {
-        let mut surface = MockSurface::default();
-        let state = PortableViewState {
-            url: None,
-            ..forward_state()
-        };
-        let mut flip = ScryForward::new(state);
-        assert!(!flip.has_target());
-        flip.begin(&mut surface).unwrap();
-        assert!(surface.navigated.is_none());
-        assert!(flip.is_done());
-    }
-
-    #[test]
-    fn nothing_to_restore_skips_the_script() {
-        let mut surface = MockSurface::default();
-        let state = PortableViewState {
-            url: Some("https://example.com/".into()),
-            scroll: (0.0, 0.0),
-            form: None,
-            dom_snapshot: None,
-            visual: None,
-        };
-        let mut flip = ScryForward::new(state);
-        flip.begin(&mut surface).unwrap();
-        flip.on_nav(NavSignal::Completed { success: true }, &mut surface);
-        assert!(surface.scripts.is_empty());
-        assert!(flip.is_done());
-    }
-
-    #[test]
-    fn present_stages_a_forward_carry() {
-        let mut flip = ScryForward::new(PortableViewState::default());
-        flip.present(Carry::Forward(forward_state()));
-        assert!(flip.has_target());
-        assert_eq!(flip.receives(), ScryForward::RECEIVES);
-    }
-}
+#[path = "scry_tests.rs"]
+mod tests;

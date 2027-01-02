@@ -33,9 +33,14 @@ pub fn forward_carried(donor: &dyn FlipDonor, receiver: &dyn FlipReceiver) -> La
     donor.donates().intersect(receiver.receives())
 }
 
+/// Captures for a receiver that doesn't exist yet, as when the donor must close first.
+pub fn capture_for(donor: &dyn FlipDonor, receives: LayerSet) -> PortableViewState {
+    let carried = donor.donates().intersect(receives);
+    mask_forward(donor.capture(carried), carried)
+}
+
 pub fn flip_forward(donor: &dyn FlipDonor, receiver: &mut dyn FlipReceiver) {
-    let carried = forward_carried(donor, receiver);
-    let state = mask_forward(donor.capture(), carried);
+    let state = capture_for(donor, receiver.receives());
     receiver.present(Carry::Forward(state));
 }
 
@@ -52,7 +57,7 @@ pub fn flip_back(source: &dyn FlipBack, primary: &mut dyn FlipReceiver) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flip::api::FormValues;
+    use crate::flip::api::{FieldKey, FieldValue, FormField, FormValues};
 
     struct MockDonor {
         layers: LayerSet,
@@ -62,7 +67,7 @@ mod tests {
         fn donates(&self) -> LayerSet {
             self.layers
         }
-        fn capture(&self) -> PortableViewState {
+        fn capture(&self, _: LayerSet) -> PortableViewState {
             self.state.clone()
         }
     }
@@ -87,11 +92,19 @@ mod tests {
         }
     }
 
+    fn typed(text: &str) -> FormValues {
+        FormValues(vec![FormField {
+            key: FieldKey::Name("q".into()),
+            nth: 0,
+            value: FieldValue::Text(text.into()),
+        }])
+    }
+
     fn full_state() -> PortableViewState {
         PortableViewState {
             url: Some("https://example.com/p".into()),
             scroll: (0.0, 90.0),
-            form: Some(FormValues(vec![("q".into(), "x".into())])),
+            form: Some(typed("x")),
             dom_snapshot: Some("<html></html>".into()),
             visual: None,
         }
@@ -140,7 +153,7 @@ mod tests {
         let source = MockBack(BackState {
             url: "https://example.com/after-login".into(),
             scroll: (0.0, 40.0),
-            form: Some(FormValues(vec![("q".into(), "y".into())])),
+            form: Some(typed("y")),
         });
         let mut primary = MockReceiver {
             layers: LayerSet::NAV | LayerSet::VISUAL,

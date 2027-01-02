@@ -1,3 +1,5 @@
+use serde::Serialize;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LayerSet(u8);
 
@@ -34,8 +36,45 @@ impl core::ops::BitOr for LayerSet {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct FormValues(pub Vec<(String, String)>);
+/// What the person entered, control by control.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FormValues(pub Vec<FormField>);
+
+/// One control the person changed. `nth` counts the controls of the same kind
+/// that share the key, in document order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FormField {
+    pub key: FieldKey,
+    pub nth: u32,
+    pub value: FieldValue,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKey {
+    Name(String),
+    Id(String),
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldValue {
+    Text(String),
+    Checked(bool),
+    /// The values of the selected options.
+    Selected(Vec<String>),
+}
+
+/// Typed text stays out of logs.
+impl core::fmt::Debug for FieldValue {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Text(text) => write!(f, "Text({} characters)", text.chars().count()),
+            Self::Checked(checked) => write!(f, "Checked({checked})"),
+            Self::Selected(options) => write!(f, "Selected({} options)", options.len()),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameHandle(pub u64);
@@ -63,7 +102,8 @@ pub enum Carry {
 
 pub trait FlipDonor {
     fn donates(&self) -> LayerSet;
-    fn capture(&self) -> PortableViewState;
+    /// Reads only the `wanted` layers.
+    fn capture(&self, wanted: LayerSet) -> PortableViewState;
 }
 
 pub trait FlipBack {
@@ -87,6 +127,17 @@ mod tests {
         assert!(carried.contains(LayerSet::NAV));
         assert!(carried.contains(LayerSet::FORM));
         assert!(!carried.contains(LayerSet::DOM));
+    }
+
+    #[test]
+    fn typed_text_is_not_printed() {
+        let field = FormField {
+            key: FieldKey::Name("note".into()),
+            nth: 0,
+            value: FieldValue::Text("private".into()),
+        };
+        let shown = format!("{field:?}");
+        assert!(!shown.contains("private") && shown.contains("7 characters"));
     }
 
     #[test]
